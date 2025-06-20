@@ -17,7 +17,6 @@ GRASP-01 is required. Everything else is optional.
 GRASP-01 - Core Service Requirements
 [ TODO ] GRASP-02 - Client Requirements
 GRASP-03 - Proactive Sync
-[ TODO ] GRASP-04 - Large Patch Support
 GRASP-04 - Blossom
 GRASP-05 - Archive
 
