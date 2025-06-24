@@ -22,4 +22,3 @@ GRASP-05 - Archive
 TODO:
 
 - Service Announcements and Discovery
-- Large Patch Content
