@@ -14,10 +14,9 @@ Then when announcing your repository you can include multiple git+http URLs to t
 
 GRASP-01 is required. Everything else is optional.
 
-GRASP-01 - Core Service Requirements
-[ TODO ] GRASP-02 - Client Requirements
-GRASP-03 - Proactive Sync
-GRASP-05 - Archive
+* GRASP-01 - Core Service Requirements
+* GRASP-02 - Proactive Sync
+* GRASP-05 - Archive
 
 TODO:
 
