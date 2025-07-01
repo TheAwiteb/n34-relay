@@ -18,6 +18,8 @@ GRASP-01 is required. Everything else is optional.
 * GRASP-02 - Proactive Sync
 * GRASP-05 - Archive
 
-TODO:
+Reference implementation - [ngit-relay](https://gitworkshop.dev/npub15qydau2hjma6ngxkl2cyar74wzyjshvl65za5k5rl69264ar2exs5cyejr/ngit-relay)
 
+
+TODO:
 - Service Announcements and Discovery
