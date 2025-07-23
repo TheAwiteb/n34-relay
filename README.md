@@ -1,4 +1,4 @@
-# Grasp - Git Repositories Authorized via Signed-Nostr Proofs
+# Grasp - Git Relays Authorized via Signed-Nostr Proofs
 
 Status: DRAFT - expect breaking changes
 
