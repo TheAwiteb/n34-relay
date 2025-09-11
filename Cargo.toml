@@ -1,6 +1,28 @@
 [package]
-name = "n34-relay"
-version = "0.1.0"
-edition = "2024"
+name         = "n34-relay"
+description  = "A GRASP implementation"
+version      = "0.1.0"
+edition      = "2024"
+license      = "GPL-3.0-or-later"
+authors      = ["Awiteb <a@4rs.nl>"]
+readme       = "README.md"
+repository   = "https://git.4rs.nl/awiteb/n34-relay.git"
+keywords     = ["nostr", "NIP-34", "GRASP"]
+rust-version = "1.88.0"
+
+# documentation = "https://relay.n34.dev/docs.html"
+# homepage      = "https://relay.n34.dev"
 
 [dependencies]
+config              = { version = "0.15.15", default-features = false, features = ["toml"] }
+const_format        = "0.2.34"
+convert_case        = "0.8.0"
+nostr               = { version = "0.43.1", default-features = false, features = ["std"] }
+nostr-relay-builder = "0.43.0"
+serde               = "1.0.219"
+thiserror           = "2.0.16"
+toml                = "0.9.5"
+
+[profile.release]
+lto       = "fat"
+opt-level = 3

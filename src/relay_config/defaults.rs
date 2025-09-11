@@ -1,0 +1,123 @@
+// n34-relay - A GRASP implementation
+// Copyright (C) 2025 Awiteb <a@4rs.nl>
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://gnu.org/licenses/gpl-3.0.html>.
+
+use std::net::{IpAddr, Ipv4Addr};
+use std::path::PathBuf;
+
+/// The base directory for default relay files.
+pub const DEFAULTS_BASE_DIR: &str = "/etc/n34-relay";
+
+/// The default path for the configuration file.
+pub const DEFAULT_CONFIG_PATH: &str = const_format::concatcp!(DEFAULTS_BASE_DIR, "/config.toml");
+
+/// The default directory for LMDB storage.
+pub const DEFAULT_LMDB_DIR: &str = const_format::concatcp!(DEFAULTS_BASE_DIR, "/lmdb");
+
+/// `NetworkConfig` defaults
+pub mod net {
+    use super::*;
+
+    pub const fn ip_addr() -> IpAddr {
+        IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1))
+    }
+
+    pub const fn port() -> u16 {
+        3598
+    }
+}
+
+/// `LmdbConfig` defaults
+pub mod lmdb {
+    use super::*;
+
+    pub fn dir() -> PathBuf {
+        DEFAULT_LMDB_DIR.into()
+    }
+
+    pub const fn map_size() -> usize {
+        if cfg!(target_pointer_width = "32") {
+            1024 * 1024 * 1024 * 4
+        } else {
+            1024 * 1024 * 1024 * 32
+        }
+    }
+
+    pub const fn max_readers() -> u32 {
+        126
+    }
+
+    pub const fn additional_dbs() -> u32 {
+        0
+    }
+}
+
+/// `RelayConfig` defaults
+pub mod relay {
+    pub const fn nip42() -> bool {
+        false
+    }
+
+    pub const fn max_connections() -> Option<usize> {
+        None
+    }
+
+    pub const fn min_pow() -> usize {
+        0
+    }
+
+    pub const fn max_event_size() -> usize {
+        1024 * 150
+    }
+}
+
+impl Default for super::NetworkConfig {
+    fn default() -> Self {
+        use net::*;
+
+        Self {
+            ip: ip_addr(),
+            port: port(),
+        }
+    }
+}
+
+impl Default for super::LmdbConfig {
+    fn default() -> Self {
+        use lmdb::*;
+
+        Self {
+            dir: dir(),
+            map_size: map_size(),
+            max_readers: max_readers(),
+            additional_dbs: additional_dbs(),
+        }
+    }
+}
+
+impl Default for super::CoreConfig {
+    fn default() -> Self {
+        use relay::*;
+
+        Self {
+            nip42: nip42(),
+            max_connections: max_connections(),
+            min_pow: min_pow(),
+            max_event_size: max_event_size(),
+            whitelist: Vec::new(),
+            blacklist: Vec::new(),
+        }
+    }
+}

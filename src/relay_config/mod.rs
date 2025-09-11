@@ -1,0 +1,128 @@
+// n34-relay - A GRASP implementation
+// Copyright (C) 2025 Awiteb <a@4rs.nl>
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://gnu.org/licenses/gpl-3.0.html>.
+
+use std::{
+    net::IpAddr,
+    path::{Path, PathBuf},
+};
+
+use config::{Config, File as FileSource, FileFormat};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    errors::{RelayError, RelayResult},
+    relay_config::{defaults::DEFAULT_CONFIG_PATH, env::ConfigFromEnv},
+};
+
+/// Config defaults
+pub mod defaults;
+/// Struct the config from environment variables
+pub mod env;
+/// Config parsers
+mod parsers;
+
+/// Configuration for the relay network.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct NetworkConfig {
+    /// The IP address the relay will bind to.
+    #[serde(default = "defaults::net::ip_addr")]
+    pub ip: IpAddr,
+    /// The port the relay will listen on.
+    #[serde(default = "defaults::net::port")]
+    pub port: u16,
+}
+
+/// Configuration for an LMDB database instance.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct LmdbConfig {
+    /// Path to the directory where the database files are stored. Defaults `/etc/n34-relay/config.toml`
+    #[serde(default = "defaults::lmdb::dir")]
+    pub dir: PathBuf,
+    /// Maximum size of the memory map (in bytes). Defaults to `32GB` on 64-bit and `4GB` on 32-bit systems.
+    #[serde(default = "defaults::lmdb::map_size")]
+    pub map_size: usize,
+    /// Maximum number of concurrent reader slots. Defaults to `126`.
+    #[serde(default = "defaults::lmdb::max_readers")]
+    pub max_readers: u32,
+    /// Number of extra databases to allocate in addition to the 9 internal ones. Defaults `0`
+    #[serde(default = "defaults::lmdb::additional_dbs")]
+    pub additional_dbs: u32,
+}
+
+/// Core relay-specific configs.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct CoreConfig {
+    /// Whether NIP42 authentication is required. Default is `false`.
+    #[serde(default = "defaults::relay::nip42")]
+    pub nip42: bool,
+    /// Maximum number of connections allowed. Defaults to no limit.
+    #[serde(default = "defaults::relay::max_connections")]
+    pub max_connections: Option<usize>,
+    /// Minimum Proof of Work difficulty. Defaults to `0`.
+    #[serde(default = "defaults::relay::min_pow")]
+    pub min_pow: usize,
+    /// Maximum size of an event in bytes. Default is 150KB.
+    #[serde(default = "defaults::relay::max_event_size")]
+    pub max_event_size: usize,
+    /// List of allowed public keys in hex or `npub` format. Default is empty.
+    #[serde(
+        default,
+        serialize_with = "parsers::vec_npub_ser",
+        deserialize_with = "parsers::vec_npub_de"
+    )]
+    pub whitelist: Vec<nostr::PublicKey>,
+    /// List of denied public keys in hex or `npub` format. Default is empty.
+    #[serde(default)]
+    pub blacklist: Vec<nostr::PublicKey>,
+}
+
+/// Configuration for relay components.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct RelayConfig {
+    /// Network-related configs for the relay.
+    #[serde(default)]
+    pub net: NetworkConfig,
+    /// LMDB database configs for the relay.
+    #[serde(default)]
+    pub lmdb: LmdbConfig,
+    /// Core relay-specific configs.
+    #[serde(default, flatten)]
+    pub relay: CoreConfig,
+}
+
+impl RelayConfig {
+    /// Reload the config from the env and config file
+    pub fn reload() -> RelayResult<Self> {
+        let config_path = Path::new(
+            std::env::var("N34_RELAY_CONFIG_FILE")
+                .as_deref()
+                .unwrap_or(DEFAULT_CONFIG_PATH),
+        )
+        .to_path_buf();
+
+        Config::builder()
+            .add_source(
+                FileSource::from(config_path)
+                    .format(FileFormat::Toml)
+                    .required(false),
+            )
+            .add_source(RelayConfig::from_env()?)
+            .build()
+            .unwrap()
+            .try_deserialize()
+            .map_err(|err| RelayError::Config(err.to_string()))
+    }
+}

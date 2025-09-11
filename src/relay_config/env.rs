@@ -1,0 +1,208 @@
+// n34-relay - A GRASP implementation
+// Copyright (C) 2025 Awiteb <a@4rs.nl>
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://gnu.org/licenses/gpl-3.0.html>.
+
+use config::Config;
+use const_format::concatcp;
+use convert_case::{Case, Casing};
+use serde::{Deserialize, Serialize};
+use std::{borrow::Cow, collections::HashMap, convert::Infallible};
+
+use crate::errors::RelayError;
+
+use super::{CoreConfig, LmdbConfig, NetworkConfig, RelayConfig};
+
+/// Prefix used for all environment variables.
+pub const ENV_PREFIX: &str = "N34_RELAY";
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+enum ValueKind {
+    String(String),
+    Bool(bool),
+    Array(Vec<ValueKind>),
+    U64(u64),
+}
+
+/// Parse a string value into a [`ValueKind`]
+fn parse_value(value: Cow<'_, str>, is_array: bool) -> ValueKind {
+    if is_array {
+        return ValueKind::Array(
+            value
+                .split(',')
+                .map(|v| parse_value(Cow::Borrowed(v), false))
+                .collect(),
+        );
+    }
+
+    if let Ok(parsed) = value.parse::<u64>() {
+        ValueKind::U64(parsed)
+    } else if ["yes", "true"].contains(&value.trim()) {
+        ValueKind::Bool(true)
+    } else if ["no", "false"].contains(&value.trim()) {
+        ValueKind::Bool(false)
+    } else {
+        ValueKind::String(value.into_owned())
+    }
+}
+
+/// Builds a configuration for a type using environment variables.
+pub trait ConfigFromEnv<const N: usize> {
+    /// The environment variables prefix
+    const ENV_PREFIX: &str;
+    /// The key of the type in snake case. If not empty, it must end with a dot.
+    const KEY: &str;
+    /// Contains a list of type keys in snake case, where the boolean indicates whether the value should be parsed as an array.
+    const KEYS: [(&'static str, bool); N];
+    /// Error type that can be returned by the `from_env` function.
+    type Err;
+
+    fn from_env() -> Result<Config, Self::Err> {
+        let mut map: HashMap<String, ValueKind> = HashMap::new();
+
+        for (key, is_array) in Self::KEYS {
+            if let Ok(value) = std::env::var(format!(
+                "{}_{}",
+                Self::ENV_PREFIX,
+                key.from_case(Case::Snake).to_case(Case::Constant)
+            )) {
+                map.insert(
+                    format!("{}{key}", Self::KEY),
+                    parse_value(Cow::Owned(value), is_array),
+                );
+            }
+        }
+
+        Ok(Config::try_from(&map).expect("Can't fail"))
+    }
+}
+
+impl ConfigFromEnv<2> for NetworkConfig {
+    const ENV_PREFIX: &str = concatcp!(ENV_PREFIX, "_NET");
+    const KEY: &str = "net.";
+    const KEYS: [(&'static str, bool); 2] = [("ip", false), ("port", false)];
+    type Err = Infallible;
+}
+
+impl ConfigFromEnv<4> for LmdbConfig {
+    const ENV_PREFIX: &str = concatcp!(ENV_PREFIX, "_LMDB");
+    const KEY: &str = "lmdb.";
+    const KEYS: [(&'static str, bool); 4] = [
+        ("dir", false),
+        ("map_size", false),
+        ("max_readers", false),
+        ("additional_dbs", false),
+    ];
+    type Err = Infallible;
+}
+
+impl ConfigFromEnv<6> for CoreConfig {
+    const ENV_PREFIX: &str = ENV_PREFIX;
+    const KEY: &str = "";
+    const KEYS: [(&'static str, bool); 6] = [
+        ("nip42", false),
+        ("max_connections", false),
+        ("min_pow", false),
+        ("max_event_size", false),
+        ("whitelist", true),
+        ("blacklist", true),
+    ];
+    type Err = Infallible;
+}
+
+impl ConfigFromEnv<0> for RelayConfig {
+    // Constants defined with empty values as the `from_env` function is not
+    // implemented by the trait.
+    const ENV_PREFIX: &str = "";
+    const KEY: &str = "";
+    const KEYS: [(&'static str, bool); 0] = [];
+    type Err = RelayError;
+
+    fn from_env() -> Result<Config, Self::Err> {
+        Config::builder()
+            .add_source(NetworkConfig::from_env().expect("Infallible"))
+            .add_source(LmdbConfig::from_env().expect("Infallible"))
+            .add_source(CoreConfig::from_env().expect("Infallible"))
+            .build()
+            .map_err(|err| RelayError::Config(err.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use nostr::key::PublicKey;
+
+    use super::*;
+    use std::env;
+
+    #[test]
+    fn core() {
+        unsafe {
+            env::set_var("N34_RELAY_NIP42", "yes");
+            env::set_var("N34_RELAY_MAX_CONNECTIONS", "123");
+            env::set_var("N34_RELAY_MIN_POW", "10");
+            env::set_var("N34_RELAY_MAX_EVENT_SIZE", "150000");
+        }
+
+        let config: RelayConfig = RelayConfig::from_env().unwrap().try_deserialize().unwrap();
+        assert!(config.relay.nip42);
+        assert_eq!(config.relay.max_connections, Some(123));
+        assert_eq!(config.relay.min_pow, 10);
+        assert_eq!(config.relay.max_event_size, 150_000);
+    }
+
+    #[test]
+    fn array() {
+        let npub1 =
+            PublicKey::parse("npub1rzr6599lsp5fpy4qzytq6nccmpc09d8ekcc9vpemvereyuwp94qs0krtmz")
+                .unwrap();
+        let npub2 =
+            PublicKey::parse("npub1m2a0ht539xwr6evljppgdk6hn73e4p3dn2a23hx0ddt20rs9xsnsfx06cn")
+                .unwrap();
+        let npub3 =
+            PublicKey::parse("npub1wc0d0uuu02ua59h73khxu7trhsafvcvtp4xzqjkwjzvs8pyz0myq2vjxn6")
+                .unwrap();
+
+        unsafe {
+            env::set_var("N34_RELAY_WHITELIST", format!("{npub1},{npub2},{npub3}"));
+            env::set_var("N34_RELAY_BLACKLIST", format!("{npub1},{npub2},{npub3}"));
+        }
+
+        let config: RelayConfig = RelayConfig::from_env().unwrap().try_deserialize().unwrap();
+        assert!(config.relay.whitelist.contains(&npub1));
+        assert!(config.relay.whitelist.contains(&npub2));
+        assert!(config.relay.whitelist.contains(&npub3));
+
+        assert!(config.relay.blacklist.contains(&npub1));
+        assert!(config.relay.blacklist.contains(&npub2));
+        assert!(config.relay.blacklist.contains(&npub3));
+    }
+
+    #[test]
+    fn nested() {
+        unsafe {
+            env::set_var("N34_RELAY_NET_IP", "0.0.0.0");
+            env::set_var("N34_RELAY_NET_PORT", "8888");
+            env::set_var("N34_RELAY_LMDB_MAP_SIZE", "9999");
+            env::set_var("N34_RELAY_LMDB_DIR", "/app/lmdb");
+        }
+
+        let config: RelayConfig = RelayConfig::from_env().unwrap().try_deserialize().unwrap();
+        assert_eq!(config.net.ip.to_string(), "0.0.0.0");
+        assert_eq!(config.net.port, 8888);
+        assert_eq!(config.lmdb.map_size, 9999);
+        assert_eq!(config.lmdb.dir.to_string_lossy(), "/app/lmdb");
+    }
+}
