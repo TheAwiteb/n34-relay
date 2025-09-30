@@ -17,14 +17,7 @@
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 
-/// The base directory for default relay files.
-pub const DEFAULTS_BASE_DIR: &str = "/etc/n34-relay";
-
-/// The default path for the configuration file.
-pub const DEFAULT_CONFIG_PATH: &str = const_format::concatcp!(DEFAULTS_BASE_DIR, "/config.toml");
-
-/// The default directory for LMDB storage.
-pub const DEFAULT_LMDB_DIR: &str = const_format::concatcp!(DEFAULTS_BASE_DIR, "/lmdb");
+use crate::pathes;
 
 /// `NetworkConfig` defaults
 pub mod net {
@@ -44,7 +37,7 @@ pub mod lmdb {
     use super::*;
 
     pub fn dir() -> PathBuf {
-        DEFAULT_LMDB_DIR.into()
+        pathes::lmdb_dir_path()
     }
 
     pub const fn map_size() -> usize {

@@ -1,0 +1,52 @@
+// n34-relay - A GRASP implementation
+// Copyright (C) 2025 Awiteb <a@4rs.nl>
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published
+// by the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
+
+use std::fs;
+
+use crate::{
+    errors::{RelayError, RelayResult},
+    pathes,
+};
+
+/// Opens the logs file for writing. If the file size exceeds 5MB, it is opened
+/// in write mode, otherwise in append mode.
+pub fn logs_file() -> RelayResult<fs::File> {
+    const FIVE_MB: u64 = 1024 * 1024 * 5;
+
+    let logs_path = pathes::logs_file_path();
+    if let Some(parent) = logs_path.parent()
+        && !parent.exists()
+    {
+        fs::create_dir_all(parent)?;
+    }
+
+    _ = fs::File::create_new(&logs_path);
+
+    let is_large = if let Ok(file) = fs::File::open(&logs_path)
+        && let Ok(metadata) = file.metadata()
+    {
+        metadata.len() >= FIVE_MB
+    } else {
+        false
+    };
+
+    fs::OpenOptions::new()
+        .write(true)
+        .append(!is_large)
+        .truncate(is_large)
+        .open(&logs_path)
+        .map_err(RelayError::from)
+}

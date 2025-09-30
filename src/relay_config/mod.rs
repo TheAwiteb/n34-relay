@@ -14,17 +14,15 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::{
-    net::IpAddr,
-    path::{Path, PathBuf},
-};
+use std::{fs, net::IpAddr, path::PathBuf};
 
 use config::{Config, File as FileSource, FileFormat};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     errors::{RelayError, RelayResult},
-    relay_config::{defaults::DEFAULT_CONFIG_PATH, env::ConfigFromEnv},
+    pathes,
+    relay_config::env::ConfigFromEnv,
 };
 
 /// Config defaults
@@ -78,14 +76,10 @@ pub struct CoreConfig {
     #[serde(default = "defaults::relay::max_event_size")]
     pub max_event_size: usize,
     /// List of allowed public keys in hex or `npub` format. Default is empty.
-    #[serde(
-        default,
-        serialize_with = "parsers::vec_npub_ser",
-        deserialize_with = "parsers::vec_npub_de"
-    )]
+    #[serde(default, serialize_with = "parsers::vec_npub_ser")]
     pub whitelist: Vec<nostr::PublicKey>,
     /// List of denied public keys in hex or `npub` format. Default is empty.
-    #[serde(default)]
+    #[serde(default, serialize_with = "parsers::vec_npub_ser")]
     pub blacklist: Vec<nostr::PublicKey>,
 }
 
@@ -106,16 +100,9 @@ pub struct RelayConfig {
 impl RelayConfig {
     /// Reload the config from the env and config file
     pub fn reload() -> RelayResult<Self> {
-        let config_path = Path::new(
-            std::env::var("N34_RELAY_CONFIG_FILE")
-                .as_deref()
-                .unwrap_or(DEFAULT_CONFIG_PATH),
-        )
-        .to_path_buf();
-
         Config::builder()
             .add_source(
-                FileSource::from(config_path)
+                FileSource::from(pathes::config_file_path())
                     .format(FileFormat::Toml)
                     .required(false),
             )
@@ -124,5 +111,18 @@ impl RelayConfig {
             .unwrap()
             .try_deserialize()
             .map_err(|err| RelayError::Config(err.to_string()))
+    }
+}
+
+impl Drop for RelayConfig {
+    fn drop(&mut self) {
+        fn inner(value: &RelayConfig) -> Result<(), Box<dyn std::error::Error>> {
+            fs::write(pathes::config_file_path(), toml::to_string_pretty(value)?)?;
+            Ok(())
+        }
+
+        if let Err(err) = inner(self) {
+            tracing::error!("Failed to write configuration to file: {err}");
+        }
     }
 }

@@ -16,15 +16,54 @@
 
 use std::process::ExitCode;
 
-use crate::{errors::RelayError, relay_config::RelayConfig};
+use tracing::level_filters::LevelFilter;
+use tracing_subscriber::{EnvFilter, Layer, layer::SubscriberExt};
 
 /// Relay errors.
 mod errors;
+/// Relay pathes.
+mod pathes;
 /// Relay configuration.
 mod relay_config;
+/// Some useful utils.
+mod utils;
 
-fn try_main() -> Result<(), RelayError> {
+use self::{errors::RelayResult, relay_config::RelayConfig};
+
+/// Sets up default logging with two outputs, stderr and a log file.
+///
+/// Log level for stderr is controlled by `RUST_LOG` environment variable,
+/// defaults to `ERROR`. The log file always uses `TRACE` level.
+fn setup_logs() -> errors::RelayResult<()> {
+    tracing::subscriber::set_global_default(
+        tracing_subscriber::registry()
+            .with(
+                tracing_subscriber::fmt::layer()
+                    .with_ansi(true)
+                    .with_writer(std::io::stderr)
+                    .without_time()
+                    .with_filter(EnvFilter::from_default_env()),
+            )
+            .with(
+                tracing_subscriber::fmt::layer()
+                    .with_ansi(false)
+                    .with_writer(utils::logs_file()?)
+                    .with_file(false)
+                    .with_line_number(false)
+                    .with_filter(LevelFilter::TRACE),
+            ),
+    )
+    .ok();
+
+    Ok(())
+}
+
+
+fn try_main() -> RelayResult<()> {
+    setup_logs()?;
     let config = RelayConfig::reload()?;
+
+    tracing::debug!("Running relay with configuration: {config:#?}");
 
     Ok(())
 }
@@ -34,5 +73,7 @@ fn main() -> ExitCode {
         eprintln!("{err}");
         return ExitCode::FAILURE;
     }
+
+    tracing::info!("Exited gracefully without any errors");
     ExitCode::SUCCESS
 }

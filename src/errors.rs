@@ -20,6 +20,8 @@ pub type RelayResult<T> = Result<T, RelayError>;
 /// Relay errors
 #[derive(Debug, thiserror::Error)]
 pub enum RelayError {
+    #[error("IO Error: {0}")]
+    Io(#[from] std::io::Error),
     #[error("Config error: {0}")]
     Config(String),
 }

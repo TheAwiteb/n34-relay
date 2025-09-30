@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
 use nostr::{key::PublicKey, nips::nip19::ToBech32};
-use serde::{Deserialize, Serialize, Serializer, de};
+use serde::{Serialize, Serializer};
 
 pub fn vec_npub_ser<S>(pkeys: &[PublicKey], s: S) -> Result<S::Ok, S::Error>
 where
@@ -26,17 +26,4 @@ where
         .map(|pkey| pkey.to_bech32().expect("Infallible"))
         .collect::<Vec<_>>()
         .serialize(s)
-}
-
-pub fn vec_npub_de<'de, D>(deserializer: D) -> Result<Vec<PublicKey>, D::Error>
-where
-    D: de::Deserializer<'de>,
-{
-    Vec::<String>::deserialize(deserializer)?
-        .into_iter()
-        .map(|pkey| {
-            PublicKey::parse(&pkey)
-                .map_err(|_| de::Error::custom(format!("`{pkey}` is invalid public key")))
-        })
-        .collect()
 }
