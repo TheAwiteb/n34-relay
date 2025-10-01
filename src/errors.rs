@@ -14,6 +14,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
+use std::path::PathBuf;
+
+use nostr_database::DatabaseError;
+
 /// Relay `Result` type
 pub type RelayResult<T> = Result<T, RelayError>;
 
@@ -22,6 +26,8 @@ pub type RelayResult<T> = Result<T, RelayError>;
 pub enum RelayError {
     #[error("IO Error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("File system Error: path `{0}` {1}")]
+    Fs(PathBuf, String),
     #[error("Config error: {0}")]
     Config(String),
 }

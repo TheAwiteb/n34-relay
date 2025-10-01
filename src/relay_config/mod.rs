@@ -74,7 +74,7 @@ pub struct CoreConfig {
     pub max_connections: Option<usize>,
     /// Minimum Proof of Work difficulty. Defaults to `0`.
     #[serde(default = "defaults::relay::min_pow")]
-    pub min_pow:         usize,
+    pub min_pow:         u8,
     /// Maximum size of an event in bytes. Default is 150KB.
     #[serde(default = "defaults::relay::max_event_size")]
     pub max_event_size:  usize,

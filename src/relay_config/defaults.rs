@@ -67,7 +67,7 @@ pub mod relay {
         None
     }
 
-    pub const fn min_pow() -> usize {
+    pub const fn min_pow() -> u8 {
         0
     }
 

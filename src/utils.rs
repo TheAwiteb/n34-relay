@@ -30,7 +30,8 @@ pub fn logs_file() -> RelayResult<fs::File> {
     if let Some(parent) = logs_path.parent()
         && !parent.exists()
     {
-        fs::create_dir_all(parent)?;
+        fs::create_dir_all(parent)
+            .map_err(|err| RelayError::Fs(parent.to_path_buf(), err.to_string()))?;
     }
 
     _ = fs::File::create_new(&logs_path);
@@ -48,5 +49,5 @@ pub fn logs_file() -> RelayResult<fs::File> {
         .append(!is_large)
         .truncate(is_large)
         .open(&logs_path)
-        .map_err(RelayError::from)
+        .map_err(|err| RelayError::Fs(logs_path, err.to_string()))
 }
