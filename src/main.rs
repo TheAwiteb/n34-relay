@@ -14,21 +14,30 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::process::ExitCode;
+use std::{net::SocketAddr, process::ExitCode, sync::Arc};
 
+use tower_http::trace::{DefaultMakeSpan, TraceLayer};
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::{EnvFilter, Layer, layer::SubscriberExt};
 
+/// Relay endpoints
+mod endpoints;
 /// Relay errors.
 mod errors;
 /// Relay pathes.
 mod pathes;
+/// Raw axum websocket
+mod raw_websocket;
+/// Our relay.
+mod relay;
 /// Relay configuration.
 mod relay_config;
+/// Router state
+mod router_state;
 /// Some useful utils.
 mod utils;
 
-use self::{errors::RelayResult, relay_config::RelayConfig};
+use self::{errors::RelayResult, relay_config::RelayConfig, router_state::RouterState};
 
 /// Sets up default logging with two outputs, stderr and a log file.
 ///
@@ -59,17 +68,34 @@ fn setup_logs() -> errors::RelayResult<()> {
 }
 
 
-fn try_main() -> RelayResult<()> {
+async fn try_main() -> RelayResult<()> {
     setup_logs()?;
     let config = RelayConfig::reload()?;
+    let n34_relay = relay::build_relay(&config).await?;
+    let addr = SocketAddr::new(config.net.ip, config.net.port);
 
+    tracing::info!("Relay is running at `{}`", n34_relay.url());
     tracing::debug!("Running relay with configuration: {config:#?}");
 
+    let app = axum::Router::new()
+        .route("/", axum::routing::any(endpoints::main_handler))
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(DefaultMakeSpan::default().include_headers(true)),
+        )
+        .with_state(Arc::new(RouterState::new(config, n34_relay)));
+
+    axum::serve(
+        tokio::net::TcpListener::bind(addr).await?,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await?;
     Ok(())
 }
 
-fn main() -> ExitCode {
-    if let Err(err) = try_main() {
+#[tokio::main]
+async fn main() -> ExitCode {
+    if let Err(err) = try_main().await {
         eprintln!("{err}");
         return ExitCode::FAILURE;
     }

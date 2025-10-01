@@ -26,8 +26,12 @@ pub type RelayResult<T> = Result<T, RelayError>;
 pub enum RelayError {
     #[error("IO Error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("Database error: {0}")]
+    Database(#[from] DatabaseError),
     #[error("File system Error: path `{0}` {1}")]
     Fs(PathBuf, String),
     #[error("Config error: {0}")]
     Config(String),
+    #[error("Relay error: {0}")]
+    Relay(String),
 }

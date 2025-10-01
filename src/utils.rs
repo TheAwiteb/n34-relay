@@ -16,6 +16,8 @@
 
 use std::fs;
 
+use axum::http::{HeaderMap, HeaderValue};
+
 use crate::{
     errors::{RelayError, RelayResult},
     pathes,
@@ -50,4 +52,17 @@ pub fn logs_file() -> RelayResult<fs::File> {
         .truncate(is_large)
         .open(&logs_path)
         .map_err(|err| RelayError::Fs(logs_path, err.to_string()))
+}
+
+/// Checks if the provided headers indicate an upgrade to a WebSocket
+/// connection.
+pub fn is_ws_upgrade(headers: &HeaderMap<HeaderValue>) -> bool {
+    headers
+        .get("connection")
+        .and_then(|con_value| con_value.to_str().ok())
+        .is_some_and(|value_str| value_str.to_lowercase() == "upgrade")
+        && headers
+            .get("upgrade")
+            .and_then(|con_value| con_value.to_str().ok())
+            .is_some_and(|value_str| value_str.to_lowercase() == "websocket")
 }
