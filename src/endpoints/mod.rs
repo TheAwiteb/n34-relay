@@ -14,14 +14,19 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::{net::SocketAddr, sync::Arc};
+use std::{
+    net::SocketAddr,
+    sync::{Arc, OnceLock},
+};
 
 use axum::{
     extract::{ConnectInfo, FromRequest, Request, State},
-    response::IntoResponse,
+    response::{Html, IntoResponse},
 };
 
 use crate::{raw_websocket::RawSocketUpgrade, router_state::RouterState, utils};
+
+static HOME_PAGE_CONTENT: OnceLock<String> = OnceLock::new();
 
 /// Handles incoming requests.
 ///
@@ -44,7 +49,12 @@ pub async fn main_handler(
             }
         }
     } else {
-        "HOME PAGE".into_response()
+        Html(
+            HOME_PAGE_CONTENT
+                .get_or_init(utils::homepage_content)
+                .as_str(),
+        )
+        .into_response()
     }
 }
 

@@ -40,6 +40,12 @@ pub fn lmdb_dir_path() -> PathBuf {
     base_dir_path().join("lmdb")
 }
 
+/// Path to the logs file
 pub fn logs_file_path() -> PathBuf {
     base_dir_path().join("logs.log")
+}
+
+/// Path to the html homepage file
+pub fn homepage_file_path() -> PathBuf {
+    base_dir_path().join("homepage.html")
 }

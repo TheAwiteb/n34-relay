@@ -66,3 +66,17 @@ pub fn is_ws_upgrade(headers: &HeaderMap<HeaderValue>) -> bool {
             .and_then(|con_value| con_value.to_str().ok())
             .is_some_and(|value_str| value_str.to_lowercase() == "websocket")
 }
+
+/// Returns the content of the homepage if the file exists, otherwise the
+/// default homepage
+pub fn homepage_content() -> String {
+    let homepage_path = pathes::homepage_file_path();
+
+    if homepage_path.exists()
+        && let Ok(content) = fs::read_to_string(&homepage_path)
+    {
+        content
+    } else {
+        include_str!("default-homepage.html").replace("{{VERSION}}", env!("CARGO_PKG_VERSION"))
+    }
+}
