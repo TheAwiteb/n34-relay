@@ -34,6 +34,11 @@
             rust-bin.stable.latest.default
             rust-analyzer
           ];
+
+          shellHook = ''
+            export N34_RELAY_BASE_DIR=relay_base
+            export RUST_LOG=debug
+          '';
         };
 
         packages.default =
@@ -49,7 +54,7 @@
 
             meta = {
               inherit (manifest) description homepage;
-              license = lib.licenses.gpl3Plus;
+              license = lib.licenses.agpl3Plus;
             };
           };
       }
