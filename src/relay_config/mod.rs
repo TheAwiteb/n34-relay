@@ -37,7 +37,7 @@ mod parsers;
 pub struct NetworkConfig {
     /// The IP address the relay will bind to.
     #[serde(default = "defaults::net::ip_addr")]
-    pub ip: IpAddr,
+    pub ip:   IpAddr,
     /// The port the relay will listen on.
     #[serde(default = "defaults::net::port")]
     pub port: u16,
@@ -46,16 +46,19 @@ pub struct NetworkConfig {
 /// Configuration for an LMDB database instance.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct LmdbConfig {
-    /// Path to the directory where the database files are stored. Defaults `/etc/n34-relay/config.toml`
+    /// Path to the directory where the database files are stored. Defaults
+    /// `/etc/n34-relay/config.toml`
     #[serde(default = "defaults::lmdb::dir")]
-    pub dir: PathBuf,
-    /// Maximum size of the memory map (in bytes). Defaults to `32GB` on 64-bit and `4GB` on 32-bit systems.
+    pub dir:            PathBuf,
+    /// Maximum size of the memory map (in bytes). Defaults to `32GB` on 64-bit
+    /// and `4GB` on 32-bit systems.
     #[serde(default = "defaults::lmdb::map_size")]
-    pub map_size: usize,
+    pub map_size:       usize,
     /// Maximum number of concurrent reader slots. Defaults to `126`.
     #[serde(default = "defaults::lmdb::max_readers")]
-    pub max_readers: u32,
-    /// Number of extra databases to allocate in addition to the 9 internal ones. Defaults `0`
+    pub max_readers:    u32,
+    /// Number of extra databases to allocate in addition to the 9 internal
+    /// ones. Defaults `0`
     #[serde(default = "defaults::lmdb::additional_dbs")]
     pub additional_dbs: u32,
 }
@@ -65,22 +68,22 @@ pub struct LmdbConfig {
 pub struct CoreConfig {
     /// Whether NIP42 authentication is required. Default is `false`.
     #[serde(default = "defaults::relay::nip42")]
-    pub nip42: bool,
+    pub nip42:           bool,
     /// Maximum number of connections allowed. Defaults to no limit.
     #[serde(default = "defaults::relay::max_connections")]
     pub max_connections: Option<usize>,
     /// Minimum Proof of Work difficulty. Defaults to `0`.
     #[serde(default = "defaults::relay::min_pow")]
-    pub min_pow: usize,
+    pub min_pow:         usize,
     /// Maximum size of an event in bytes. Default is 150KB.
     #[serde(default = "defaults::relay::max_event_size")]
-    pub max_event_size: usize,
+    pub max_event_size:  usize,
     /// List of allowed public keys in hex or `npub` format. Default is empty.
     #[serde(default, serialize_with = "parsers::vec_npub_ser")]
-    pub whitelist: Vec<nostr::PublicKey>,
+    pub whitelist:       Vec<nostr::PublicKey>,
     /// List of denied public keys in hex or `npub` format. Default is empty.
     #[serde(default, serialize_with = "parsers::vec_npub_ser")]
-    pub blacklist: Vec<nostr::PublicKey>,
+    pub blacklist:       Vec<nostr::PublicKey>,
 }
 
 /// Configuration for relay components.
@@ -88,10 +91,10 @@ pub struct CoreConfig {
 pub struct RelayConfig {
     /// Network-related configs for the relay.
     #[serde(default)]
-    pub net: NetworkConfig,
+    pub net:   NetworkConfig,
     /// LMDB database configs for the relay.
     #[serde(default)]
-    pub lmdb: LmdbConfig,
+    pub lmdb:  LmdbConfig,
     /// Core relay-specific configs.
     #[serde(default, flatten)]
     pub relay: CoreConfig,

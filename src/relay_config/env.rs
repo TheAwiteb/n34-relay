@@ -14,15 +14,15 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
+use std::{borrow::Cow, collections::HashMap, convert::Infallible};
+
 use config::Config;
 use const_format::concatcp;
 use convert_case::{Case, Casing};
 use serde::{Deserialize, Serialize};
-use std::{borrow::Cow, collections::HashMap, convert::Infallible};
-
-use crate::errors::RelayError;
 
 use super::{CoreConfig, LmdbConfig, NetworkConfig, RelayConfig};
+use crate::errors::RelayError;
 
 /// Prefix used for all environment variables.
 pub const ENV_PREFIX: &str = "N34_RELAY";
@@ -64,7 +64,8 @@ pub trait ConfigFromEnv<const N: usize> {
     const ENV_PREFIX: &str;
     /// The key of the type in snake case. If not empty, it must end with a dot.
     const KEY: &str;
-    /// Contains a list of type keys in snake case, where the boolean indicates whether the value should be parsed as an array.
+    /// Contains a list of type keys in snake case, where the boolean indicates
+    /// whether the value should be parsed as an array.
     const KEYS: [(&'static str, bool); N];
     /// Error type that can be returned by the `from_env` function.
     type Err;
@@ -90,13 +91,16 @@ pub trait ConfigFromEnv<const N: usize> {
 }
 
 impl ConfigFromEnv<2> for NetworkConfig {
+    type Err = Infallible;
+
     const ENV_PREFIX: &str = concatcp!(ENV_PREFIX, "_NET");
     const KEY: &str = "net.";
     const KEYS: [(&'static str, bool); 2] = [("ip", false), ("port", false)];
-    type Err = Infallible;
 }
 
 impl ConfigFromEnv<4> for LmdbConfig {
+    type Err = Infallible;
+
     const ENV_PREFIX: &str = concatcp!(ENV_PREFIX, "_LMDB");
     const KEY: &str = "lmdb.";
     const KEYS: [(&'static str, bool); 4] = [
@@ -105,10 +109,11 @@ impl ConfigFromEnv<4> for LmdbConfig {
         ("max_readers", false),
         ("additional_dbs", false),
     ];
-    type Err = Infallible;
 }
 
 impl ConfigFromEnv<6> for CoreConfig {
+    type Err = Infallible;
+
     const ENV_PREFIX: &str = ENV_PREFIX;
     const KEY: &str = "";
     const KEYS: [(&'static str, bool); 6] = [
@@ -119,16 +124,16 @@ impl ConfigFromEnv<6> for CoreConfig {
         ("whitelist", true),
         ("blacklist", true),
     ];
-    type Err = Infallible;
 }
 
 impl ConfigFromEnv<0> for RelayConfig {
+    type Err = RelayError;
+
     // Constants defined with empty values as the `from_env` function is not
     // implemented by the trait.
     const ENV_PREFIX: &str = "";
     const KEY: &str = "";
     const KEYS: [(&'static str, bool); 0] = [];
-    type Err = RelayError;
 
     fn from_env() -> Result<Config, Self::Err> {
         Config::builder()
@@ -142,10 +147,11 @@ impl ConfigFromEnv<0> for RelayConfig {
 
 #[cfg(test)]
 mod test {
+    use std::env;
+
     use nostr::key::PublicKey;
 
     use super::*;
-    use std::env;
 
     #[test]
     fn core() {

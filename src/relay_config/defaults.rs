@@ -81,7 +81,7 @@ impl Default for super::NetworkConfig {
         use net::*;
 
         Self {
-            ip: ip_addr(),
+            ip:   ip_addr(),
             port: port(),
         }
     }
@@ -92,9 +92,9 @@ impl Default for super::LmdbConfig {
         use lmdb::*;
 
         Self {
-            dir: dir(),
-            map_size: map_size(),
-            max_readers: max_readers(),
+            dir:            dir(),
+            map_size:       map_size(),
+            max_readers:    max_readers(),
             additional_dbs: additional_dbs(),
         }
     }
@@ -105,12 +105,12 @@ impl Default for super::CoreConfig {
         use relay::*;
 
         Self {
-            nip42: nip42(),
+            nip42:           nip42(),
             max_connections: max_connections(),
-            min_pow: min_pow(),
-            max_event_size: max_event_size(),
-            whitelist: Vec::new(),
-            blacklist: Vec::new(),
+            min_pow:         min_pow(),
+            max_event_size:  max_event_size(),
+            whitelist:       Vec::new(),
+            blacklist:       Vec::new(),
         }
     }
 }
