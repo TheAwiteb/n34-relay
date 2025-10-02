@@ -85,6 +85,10 @@ pub mod relay {
     pub const fn max_event_size() -> usize {
         1024 * 150
     }
+
+    pub const fn git_plugin() -> bool {
+        true
+    }
 }
 
 impl Default for super::NetworkConfig {
@@ -131,6 +135,7 @@ impl Default for super::CoreConfig {
             max_connections: max_connections(),
             min_pow:         min_pow(),
             max_event_size:  max_event_size(),
+            git_plugin:      git_plugin(),
             whitelist:       Vec::new(),
             blacklist:       Vec::new(),
         }

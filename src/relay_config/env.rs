@@ -119,16 +119,17 @@ impl ConfigFromEnv<2> for RatelimitConfig {
     const KEYS: [(&'static str, bool); 2] = [("max_queries", false), ("events_per_minute", false)];
 }
 
-impl ConfigFromEnv<6> for CoreConfig {
+impl ConfigFromEnv<7> for CoreConfig {
     type Err = Infallible;
 
     const ENV_PREFIX: &str = ENV_PREFIX;
     const KEY: &str = "";
-    const KEYS: [(&'static str, bool); 6] = [
+    const KEYS: [(&'static str, bool); 7] = [
         ("nip42", false),
         ("max_connections", false),
         ("min_pow", false),
         ("max_event_size", false),
+        ("git_plugin", false),
         ("whitelist", true),
         ("blacklist", true),
     ];

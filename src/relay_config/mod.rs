@@ -78,6 +78,9 @@ pub struct CoreConfig {
     /// Maximum size of an event in bytes. Default is 150KB.
     #[serde(default = "defaults::relay::max_event_size")]
     pub max_event_size:  usize,
+    /// Enable git plugin. Accept only git related kinds and general kinds
+    #[serde(default = "defaults::relay::git_plugin")]
+    pub git_plugin:      bool,
     /// List of allowed public keys in hex or `npub` format. Default is empty.
     #[serde(default, serialize_with = "parsers::vec_npub_ser")]
     pub whitelist:       Vec<nostr::PublicKey>,
