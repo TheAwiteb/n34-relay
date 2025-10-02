@@ -26,6 +26,10 @@ use crate::{
     relay_config::RelayConfig,
 };
 
+/// Plugin that manages a whitelist and blacklist, allowing only whitelisted
+/// keys or blocking blacklisted ones.
+mod whitelist_plugin;
+
 /// Build a relay from the config
 pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
     let mut relay_builder = RelayBuilder::default()
@@ -39,7 +43,11 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
                 .max_readers(config.lmdb.max_readers)
                 .additional_dbs(config.lmdb.additional_dbs)
                 .build()?,
-        );
+        )
+        .write_policy(whitelist_plugin::WhitelistPlugin::new(
+            config.relay.whitelist.clone(),
+            config.relay.blacklist.clone(),
+        ));
 
     if config.relay.nip42 {
         relay_builder = relay_builder.nip42(RelayBuilderNip42 {
