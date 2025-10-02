@@ -65,5 +65,9 @@ pub fn handle_ws(
     addr: SocketAddr,
     ws: RawSocketUpgrade,
 ) -> impl IntoResponse {
-    ws.on_upgrade(async move |socket| state.relay.take_connection(socket, addr).await.unwrap())
+    ws.on_upgrade(async move |socket| {
+        if let Err(err) = state.relay.take_connection(socket, addr).await {
+            tracing::error!(addr = %addr, error = %err, "Failed to handle WebSocket connection");
+        }
+    })
 }
