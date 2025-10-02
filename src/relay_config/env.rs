@@ -22,7 +22,7 @@ use convert_case::{Case, Casing};
 use serde::{Deserialize, Serialize};
 
 use super::{CoreConfig, LmdbConfig, NetworkConfig, RelayConfig};
-use crate::errors::RelayError;
+use crate::{errors::RelayError, relay_config::RatelimitConfig};
 
 /// Prefix used for all environment variables.
 pub const ENV_PREFIX: &str = "N34_RELAY";
@@ -111,6 +111,14 @@ impl ConfigFromEnv<4> for LmdbConfig {
     ];
 }
 
+impl ConfigFromEnv<2> for RatelimitConfig {
+    type Err = Infallible;
+
+    const ENV_PREFIX: &str = concatcp!(ENV_PREFIX, "_RATELIMIT");
+    const KEY: &str = "ratelimit.";
+    const KEYS: [(&'static str, bool); 2] = [("max_queries", false), ("events_per_minute", false)];
+}
+
 impl ConfigFromEnv<6> for CoreConfig {
     type Err = Infallible;
 
@@ -139,6 +147,7 @@ impl ConfigFromEnv<0> for RelayConfig {
         Config::builder()
             .add_source(NetworkConfig::from_env().expect("Infallible"))
             .add_source(LmdbConfig::from_env().expect("Infallible"))
+            .add_source(RatelimitConfig::from_env().expect("Infallible"))
             .add_source(CoreConfig::from_env().expect("Infallible"))
             .build()
             .map_err(|err| RelayError::Config(err.to_string()))

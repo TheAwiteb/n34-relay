@@ -18,7 +18,7 @@ use nostr_lmdb::NostrLmdbBuilder;
 use nostr_relay_builder::{
     LocalRelay,
     RelayBuilder,
-    builder::{RelayBuilderNip42, RelayBuilderNip42Mode},
+    builder::{RateLimit, RelayBuilderNip42, RelayBuilderNip42Mode},
 };
 
 use crate::{
@@ -32,6 +32,7 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
         .addr(config.net.ip)
         .port(config.net.port)
         .min_pow(config.relay.min_pow)
+        .rate_limit(RateLimit::from(config.ratelimit.clone()))
         .database(
             NostrLmdbBuilder::new(&config.lmdb.dir)
                 .map_size(config.lmdb.map_size)

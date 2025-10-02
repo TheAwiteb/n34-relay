@@ -86,18 +86,32 @@ pub struct CoreConfig {
     pub blacklist:       Vec<nostr::PublicKey>,
 }
 
+/// Ratelimit config
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct RatelimitConfig {
+    /// Maximum number of active queries allowed. Defaults 500
+    #[serde(default = "defaults::ratelimit::max_queries")]
+    pub max_queries:       usize,
+    /// Number of events allowed per minute. Defaults 120
+    #[serde(default = "defaults::ratelimit::events_per_minute")]
+    pub events_per_minute: u32,
+}
+
 /// Configuration for relay components.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct RelayConfig {
     /// Network-related configs for the relay.
     #[serde(default)]
-    pub net:   NetworkConfig,
+    pub net:       NetworkConfig,
     /// LMDB database configs for the relay.
     #[serde(default)]
-    pub lmdb:  LmdbConfig,
+    pub lmdb:      LmdbConfig,
+    /// RateLimit configuration.
+    #[serde(default)]
+    pub ratelimit: RatelimitConfig,
     /// Core relay-specific configs.
     #[serde(default, flatten)]
-    pub relay: CoreConfig,
+    pub relay:     CoreConfig,
 }
 
 impl RelayConfig {
@@ -124,8 +138,18 @@ impl Drop for RelayConfig {
             Ok(())
         }
 
+        tracing::info!("Writing the configuration to the file");
         if let Err(err) = inner(self) {
             tracing::error!("Failed to write configuration to file: {err}");
+        }
+    }
+}
+
+impl From<RatelimitConfig> for nostr_relay_builder::builder::RateLimit {
+    fn from(value: RatelimitConfig) -> Self {
+        Self {
+            max_reqs:         value.max_queries,
+            notes_per_minute: value.events_per_minute,
         }
     }
 }

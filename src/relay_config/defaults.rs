@@ -57,6 +57,17 @@ pub mod lmdb {
     }
 }
 
+/// `RatelimitConfig` defaults
+pub mod ratelimit {
+    pub const fn max_queries() -> usize {
+        500
+    }
+
+    pub const fn events_per_minute() -> u32 {
+        120
+    }
+}
+
 /// `RelayConfig` defaults
 pub mod relay {
     pub const fn nip42() -> bool {
@@ -96,6 +107,17 @@ impl Default for super::LmdbConfig {
             map_size:       map_size(),
             max_readers:    max_readers(),
             additional_dbs: additional_dbs(),
+        }
+    }
+}
+
+impl Default for super::RatelimitConfig {
+    fn default() -> Self {
+        use ratelimit::*;
+
+        Self {
+            max_queries:       max_queries(),
+            events_per_minute: events_per_minute(),
         }
     }
 }
