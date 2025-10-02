@@ -16,6 +16,7 @@
 
 use std::{net::SocketAddr, process::ExitCode, sync::Arc};
 
+use tokio::signal;
 use tower_http::trace::{DefaultMakeSpan, TraceLayer};
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::{EnvFilter, Layer, layer::SubscriberExt};
@@ -67,6 +68,31 @@ fn setup_logs() -> errors::RelayResult<()> {
     Ok(())
 }
 
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        signal::ctrl_c()
+            .await
+            .expect("Failed to install CTRL+C handler");
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        use tokio::signal::unix::SignalKind;
+
+        signal::unix::signal(SignalKind::terminate())
+            .expect("Failed to create SIGTERM handler")
+            .recv()
+            .await;
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
+}
 
 async fn try_main() -> RelayResult<()> {
     setup_logs()?;
@@ -89,6 +115,7 @@ async fn try_main() -> RelayResult<()> {
         tokio::net::TcpListener::bind(addr).await?,
         app.into_make_service_with_connect_info::<SocketAddr>(),
     )
+    .with_graceful_shutdown(shutdown_signal())
     .await?;
     Ok(())
 }
