@@ -26,6 +26,8 @@ use crate::{
     relay_config::RelayConfig,
 };
 
+/// A plugin to check the event size.
+mod event_size_plugin;
 /// Plugin that manages a whitelist and blacklist, allowing only whitelisted
 /// keys or blocking blacklisted ones.
 mod whitelist_plugin;
@@ -47,6 +49,9 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
         .write_policy(whitelist_plugin::WhitelistPlugin::new(
             config.relay.whitelist.clone(),
             config.relay.blacklist.clone(),
+        ))
+        .write_policy(event_size_plugin::EventSizePlugin(
+            config.relay.max_event_size,
         ));
 
     if config.relay.nip42 {
