@@ -16,10 +16,8 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
-use std::sync::Arc;
 
-use parking_lot::RwLock;
-
+use crate::ext_traits::RwlockVecExt;
 use crate::pathes;
 
 /// `NetworkConfig` defaults
@@ -88,10 +86,6 @@ pub mod relay {
     pub const fn max_event_size() -> usize {
         1024 * 150
     }
-
-    pub const fn git_plugin() -> bool {
-        true
-    }
 }
 
 impl Default for super::NetworkConfig {
@@ -134,15 +128,16 @@ impl Default for super::CoreConfig {
         use relay::*;
 
         Self {
-            domain:          String::new(),
-            nip42:           nip42(),
-            max_connections: max_connections(),
-            min_pow:         min_pow(),
-            max_event_size:  max_event_size(),
-            git_plugin:      git_plugin(),
-            whitelist:       Arc::new(RwLock::new(Vec::new())),
-            blacklist:       Arc::new(RwLock::new(Vec::new())),
-            admins:          Arc::new(RwLock::new(Vec::new())),
+            domain:           String::new(),
+            nip42:            nip42(),
+            max_connections:  max_connections(),
+            min_pow:          min_pow(),
+            max_event_size:   max_event_size(),
+            whitelist:        RwlockVecExt::new_empty(),
+            blacklist:        RwlockVecExt::new_empty(),
+            admins:           RwlockVecExt::new_empty(),
+            allowed_kinds:    RwlockVecExt::new_empty(),
+            disallowed_kinds: RwlockVecExt::new_empty(),
         }
     }
 }

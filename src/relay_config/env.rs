@@ -119,21 +119,22 @@ impl ConfigFromEnv<2> for RatelimitConfig {
     const KEYS: [(&'static str, bool); 2] = [("max_queries", false), ("events_per_minute", false)];
 }
 
-impl ConfigFromEnv<9> for CoreConfig {
+impl ConfigFromEnv<10> for CoreConfig {
     type Err = Infallible;
 
     const ENV_PREFIX: &str = ENV_PREFIX;
     const KEY: &str = "";
-    const KEYS: [(&'static str, bool); 9] = [
+    const KEYS: [(&'static str, bool); 10] = [
         ("domain", false),
         ("nip42", false),
         ("max_connections", false),
         ("min_pow", false),
         ("max_event_size", false),
-        ("git_plugin", false),
         ("whitelist", true),
         ("blacklist", true),
         ("admins", true),
+        ("allowed_kinds", true),
+        ("disallowed_kinds", true),
     ];
 }
 
@@ -164,7 +165,7 @@ mod test {
     use nostr::key::PublicKey;
 
     use super::*;
-    use crate::ext_traits::PublicKeysExt;
+    use crate::ext_traits::RwlockVecExt;
 
     #[test]
     fn core() {

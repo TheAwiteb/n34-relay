@@ -16,15 +16,23 @@
 
 use std::sync::Arc;
 
-use nostr::key::PublicKey;
 use parking_lot::RwLock;
 
-/// Extension trait for managing lists of public keys (whitelist, blacklist,
-/// admins)
-#[easy_ext::ext(PublicKeysExt)]
-pub impl Arc<RwLock<Vec<PublicKey>>> {
-    /// Checks if the given public key exists in the list
-    fn contains(&self, pkey: &PublicKey) -> bool {
-        self.read().contains(pkey)
+/// Extension trait for managing a shared list of things
+#[easy_ext::ext(RwlockVecExt)]
+pub impl<T: PartialEq> Arc<RwLock<Vec<T>>> {
+    /// Construct a new instance
+    fn new_empty() -> Self {
+        Arc::new(RwLock::new(Vec::new()))
+    }
+
+    /// Check if the list is empty
+    fn is_empty(&self) -> bool {
+        self.read().is_empty()
+    }
+
+    /// Checks if the given value exists in the list
+    fn contains(&self, val: &T) -> bool {
+        self.read().contains(val)
     }
 }

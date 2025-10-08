@@ -30,10 +30,8 @@ use crate::{
 
 /// A plugin to check the event size.
 mod event_size_plugin;
-/// A plugin to allow git-stuff only.
-mod git_plugin;
 /// Plugin that manages a whitelist and blacklist, allowing only whitelisted
-/// keys or blocking blacklisted ones.
+/// items or blocking blacklisted ones.
 mod whitelist_plugin;
 
 /// Build a relay from the config
@@ -50,17 +48,24 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
                 .additional_dbs(config.lmdb.additional_dbs)
                 .build()?,
         )
+        .write_policy(
+            whitelist_plugin::WhitelistPlugin::new(
+                Arc::clone(&config.relay.whitelist),
+                Arc::clone(&config.relay.blacklist),
+                |event| &event.pubkey,
+            )
+            .extra_check(|whitelist, _, event, _| {
+                whitelist_plugin::public_keys(&event.tags).any(|p| whitelist.contains(p))
+            }),
+        )
         .write_policy(whitelist_plugin::WhitelistPlugin::new(
-            Arc::clone(&config.relay.whitelist),
-            Arc::clone(&config.relay.blacklist),
+            Arc::clone(&config.relay.allowed_kinds),
+            Arc::clone(&config.relay.disallowed_kinds),
+            |event| &event.kind,
         ))
         .write_policy(event_size_plugin::EventSizePlugin(
             config.relay.max_event_size,
         ));
-
-    if config.relay.git_plugin {
-        relay_builder = relay_builder.write_policy(git_plugin::GitPlugin)
-    }
 
     if config.relay.nip42 {
         relay_builder = relay_builder.nip42(RelayBuilderNip42 {

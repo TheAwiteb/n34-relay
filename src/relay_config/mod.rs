@@ -17,6 +17,7 @@
 use std::{fs, net::IpAddr, path::PathBuf, sync::Arc};
 
 use config::{Config, File as FileSource, FileFormat};
+use nostr::{event::Kind, key::PublicKey};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 
@@ -34,7 +35,7 @@ pub mod env;
 mod parsers;
 
 /// A type for public keys list
-type ArcRwPubKeys = Arc<RwLock<Vec<nostr::PublicKey>>>;
+type ArcRwVec<T> = Arc<RwLock<Vec<T>>>;
 
 /// Configuration for the relay network.
 #[derive(Debug, Deserialize, Serialize)]
@@ -84,31 +85,34 @@ pub struct CoreConfig {
     /// The domain of the relay, excluding the protocol. Example: 'example.com'
     /// or 'relay.example.net'.
     #[serde(default)]
-    pub domain:          String,
+    pub domain:           String,
     /// Whether NIP42 authentication is required. Default is `false`.
     #[serde(default = "defaults::relay::nip42")]
-    pub nip42:           bool,
+    pub nip42:            bool,
     /// Maximum number of connections allowed. Defaults to no limit.
     #[serde(default = "defaults::relay::max_connections")]
-    pub max_connections: Option<usize>,
+    pub max_connections:  Option<usize>,
     /// Minimum Proof of Work difficulty. Defaults to `0`.
     #[serde(default = "defaults::relay::min_pow")]
-    pub min_pow:         u8,
+    pub min_pow:          u8,
     /// Maximum size of an event in bytes. Default is 150KB.
     #[serde(default = "defaults::relay::max_event_size")]
-    pub max_event_size:  usize,
-    /// Enable git plugin. Accept only git related kinds and general kinds
-    #[serde(default = "defaults::relay::git_plugin")]
-    pub git_plugin:      bool,
+    pub max_event_size:   usize,
     /// List of allowed public keys in hex or `npub` format. Default is empty.
     #[serde(default, serialize_with = "parsers::pubkeys_ser")]
-    pub whitelist:       ArcRwPubKeys,
+    pub whitelist:        ArcRwVec<PublicKey>,
     /// List of denied public keys in hex or `npub` format. Default is empty.
     #[serde(default, serialize_with = "parsers::pubkeys_ser")]
-    pub blacklist:       ArcRwPubKeys,
+    pub blacklist:        ArcRwVec<PublicKey>,
     /// A list of administrators allowed to use the Relay Management API.
     #[serde(default, serialize_with = "parsers::pubkeys_ser")]
-    pub admins:          ArcRwPubKeys,
+    pub admins:           ArcRwVec<PublicKey>,
+    /// List of event kinds that are permitted
+    #[serde(default)]
+    pub allowed_kinds:    ArcRwVec<Kind>,
+    /// List of event kinds that are rejected
+    #[serde(default)]
+    pub disallowed_kinds: ArcRwVec<Kind>,
 }
 
 /// Configuration for relay components.

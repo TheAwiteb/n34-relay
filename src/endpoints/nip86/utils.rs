@@ -30,7 +30,7 @@ use nostr::{
 
 use crate::{
     endpoints::nip86::errors::{ApiError, ApiResult},
-    ext_traits::PublicKeysExt,
+    ext_traits::RwlockVecExt,
     router_state::RouterState,
 };
 

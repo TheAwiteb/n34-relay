@@ -14,7 +14,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::{net::SocketAddr, sync::Arc};
+use core::fmt;
+use std::{net::SocketAddr, pin::Pin, sync::Arc};
 
 use nostr::{
     event::{Event, TagStandard, Tags},
@@ -22,51 +23,82 @@ use nostr::{
     util::BoxedFuture,
 };
 use nostr_relay_builder::builder::{PolicyResult, WritePolicy};
-use parking_lot::RwLock;
+use parking_lot::{RwLock, RwLockReadGuard};
 
-use crate::ext_traits::PublicKeysExt;
+use crate::ext_traits::RwlockVecExt;
 
-/// Plugin that manages a whitelist and blacklist, allowing only whitelisted
-/// keys or blocking blacklisted ones.
+type ExtraCheckFn<T> = fn(
+    RwLockReadGuard<Vec<T>>,
+    RwLockReadGuard<Vec<T>>,
+    &Event,
+    &T,
+) -> Pin<Box<dyn Future<Output = bool> + Send>>;
+
+/// Manages a whitelist and blacklist, allowing only whitelisted items or
+/// blocking blacklisted ones.
+///
+/// The `extra_check` function can be used to provide additional validation
+/// logic.
 #[derive(Debug)]
-pub struct WhitelistPlugin {
-    whitelist: Arc<RwLock<Vec<PublicKey>>>,
-    blacklist: Arc<RwLock<Vec<PublicKey>>>,
+pub struct WhitelistPlugin<T: PartialEq + fmt::Debug + Send + Sync> {
+    whitelist:   Arc<RwLock<Vec<T>>>,
+    blacklist:   Arc<RwLock<Vec<T>>>,
+    extract_fn:  fn(&Event) -> &T,
+    extra_check: Option<ExtraCheckFn<T>>,
 }
 
-impl WhitelistPlugin {
+impl<T: PartialEq + fmt::Debug + Send + Sync> WhitelistPlugin<T> {
     /// Construct a new plugin
     pub fn new(
-        whitelist: Arc<RwLock<Vec<PublicKey>>>,
-        blacklist: Arc<RwLock<Vec<PublicKey>>>,
+        whitelist: Arc<RwLock<Vec<T>>>,
+        blacklist: Arc<RwLock<Vec<T>>>,
+        extract_fn: fn(&Event) -> &T,
     ) -> Self {
         Self {
             whitelist,
             blacklist,
+            extract_fn,
+            extra_check: None,
         }
+    }
+
+    /// Adds an additional check function to further filter events.
+    ///
+    /// The function receives the whitelist, blacklist, event, and the result of
+    /// `extract_fn`.
+    ///
+    /// Return `true` to allow the event or `false` to reject it.
+    pub fn extra_check(mut self, f: ExtraCheckFn<T>) -> Self {
+        self.extra_check = Some(f);
+        self
     }
 }
 
-impl WritePolicy for WhitelistPlugin {
+impl<T: PartialEq + fmt::Debug + Send + Sync> WritePolicy for WhitelistPlugin<T> {
     fn admit_event<'a>(
         &'a self,
         event: &'a Event,
         _: &'a SocketAddr,
     ) -> BoxedFuture<'a, PolicyResult> {
         Box::pin(async move {
-            if self.blacklist.contains(&event.pubkey) {
-                return PolicyResult::Reject("you are banned from posting here".to_owned());
-            }
+            let data = (self.extract_fn)(event);
 
-            let whitelist = self.whitelist.read();
-            if !whitelist.is_empty()
-                && (!whitelist.contains(&event.pubkey)
-                    || !public_keys(&event.tags).any(|p| whitelist.contains(p)))
-            {
-                return PolicyResult::Reject("not allowed to write".to_owned());
-            }
+            let is_blacklisted = self.blacklist.contains(data);
+            // It's whitelisted if the whitelist is empty or it's whitelisted
+            let is_whitelisted = self.whitelist.is_empty() || self.whitelist.contains(data);
+            // For lazy evaluation
+            let extra_fn_result = async || {
+                if let Some(f) = self.extra_check {
+                    return f(self.whitelist.read(), self.blacklist.read(), event, data).await;
+                }
+                true
+            };
 
-            PolicyResult::Accept
+            if !is_blacklisted && is_whitelisted && extra_fn_result().await {
+                PolicyResult::Accept
+            } else {
+                PolicyResult::Reject("this event are not allowed here".to_owned())
+            }
         })
     }
 }
