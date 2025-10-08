@@ -25,6 +25,8 @@ use tracing_subscriber::{EnvFilter, Layer, layer::SubscriberExt};
 mod endpoints;
 /// Relay errors.
 mod errors;
+/// Extension traits
+mod ext_traits;
 /// Relay pathes.
 mod pathes;
 /// Raw axum websocket

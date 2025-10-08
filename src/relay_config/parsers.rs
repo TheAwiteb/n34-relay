@@ -14,16 +14,22 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
+use std::sync::Arc;
+
 use nostr::{key::PublicKey, nips::nip19::ToBech32};
+use parking_lot::RwLock;
 use serde::{Serialize, Serializer};
 
-pub fn vec_npub_ser<S>(pkeys: &[PublicKey], s: S) -> Result<S::Ok, S::Error>
-where
-    S: Serializer,
-{
-    pkeys
+/// Serializes a vector of public keys into a list of bech32-encoded `npub`
+/// strings.
+pub fn pubkeys_ser<S: Serializer>(
+    pubkeys: &Arc<RwLock<Vec<PublicKey>>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    pubkeys
+        .read()
         .iter()
         .map(|pkey| pkey.to_bech32().expect("Infallible"))
         .collect::<Vec<_>>()
-        .serialize(s)
+        .serialize(serializer)
 }

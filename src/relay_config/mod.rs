@@ -14,9 +14,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::{fs, net::IpAddr, path::PathBuf};
+use std::{fs, net::IpAddr, path::PathBuf, sync::Arc};
 
 use config::{Config, File as FileSource, FileFormat};
+use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -31,6 +32,9 @@ pub mod defaults;
 pub mod env;
 /// Config parsers
 mod parsers;
+
+/// A type for public keys list
+type ArcRwPubKeys = Arc<RwLock<Vec<nostr::PublicKey>>>;
 
 /// Configuration for the relay network.
 #[derive(Debug, Deserialize, Serialize)]
@@ -63,9 +67,24 @@ pub struct LmdbConfig {
     pub additional_dbs: u32,
 }
 
+/// Ratelimit config
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct RatelimitConfig {
+    /// Maximum number of active queries allowed. Defaults 500
+    #[serde(default = "defaults::ratelimit::max_queries")]
+    pub max_queries:       usize,
+    /// Number of events allowed per minute. Defaults 120
+    #[serde(default = "defaults::ratelimit::events_per_minute")]
+    pub events_per_minute: u32,
+}
+
 /// Core relay-specific configs.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct CoreConfig {
+    /// The domain of the relay, excluding the protocol. Example: 'example.com'
+    /// or 'relay.example.net'.
+    #[serde(default)]
+    pub domain:          String,
     /// Whether NIP42 authentication is required. Default is `false`.
     #[serde(default = "defaults::relay::nip42")]
     pub nip42:           bool,
@@ -82,22 +101,14 @@ pub struct CoreConfig {
     #[serde(default = "defaults::relay::git_plugin")]
     pub git_plugin:      bool,
     /// List of allowed public keys in hex or `npub` format. Default is empty.
-    #[serde(default, serialize_with = "parsers::vec_npub_ser")]
-    pub whitelist:       Vec<nostr::PublicKey>,
+    #[serde(default, serialize_with = "parsers::pubkeys_ser")]
+    pub whitelist:       ArcRwPubKeys,
     /// List of denied public keys in hex or `npub` format. Default is empty.
-    #[serde(default, serialize_with = "parsers::vec_npub_ser")]
-    pub blacklist:       Vec<nostr::PublicKey>,
-}
-
-/// Ratelimit config
-#[derive(Clone, Debug, Deserialize, Serialize)]
-pub struct RatelimitConfig {
-    /// Maximum number of active queries allowed. Defaults 500
-    #[serde(default = "defaults::ratelimit::max_queries")]
-    pub max_queries:       usize,
-    /// Number of events allowed per minute. Defaults 120
-    #[serde(default = "defaults::ratelimit::events_per_minute")]
-    pub events_per_minute: u32,
+    #[serde(default, serialize_with = "parsers::pubkeys_ser")]
+    pub blacklist:       ArcRwPubKeys,
+    /// A list of administrators allowed to use the Relay Management API.
+    #[serde(default, serialize_with = "parsers::pubkeys_ser")]
+    pub admins:          ArcRwPubKeys,
 }
 
 /// Configuration for relay components.

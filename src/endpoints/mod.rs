@@ -21,10 +21,13 @@ use std::{
 
 use axum::{
     extract::{ConnectInfo, FromRequest, Request, State},
-    response::{Html, IntoResponse},
+    response::{Html, IntoResponse, Response},
 };
 
 use crate::{raw_websocket::RawSocketUpgrade, router_state::RouterState, utils};
+
+/// Relay Management API (nip86)
+mod nip86;
 
 static HOME_PAGE_CONTENT: OnceLock<String> = OnceLock::new();
 
@@ -36,10 +39,10 @@ pub async fn main_handler(
     State(state): State<Arc<RouterState>>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     req: Request,
-) -> impl IntoResponse {
+) -> Response {
     if utils::is_ws_upgrade(req.headers()) {
         match RawSocketUpgrade::from_request(req, &()).await {
-            Ok(ws) => handle_ws(state, addr, ws).into_response(),
+            Ok(ws) => handle_ws(state, addr, ws),
             Err(err) => {
                 (
                     axum::http::StatusCode::BAD_REQUEST,
@@ -48,6 +51,8 @@ pub async fn main_handler(
                     .into_response()
             }
         }
+    } else if utils::is_nip86_req(req.headers()) {
+        nip86::main_nip86_handler(state, req).await.into_response()
     } else {
         Html(
             HOME_PAGE_CONTENT
@@ -60,11 +65,7 @@ pub async fn main_handler(
 
 
 /// Pass the websocket connection to the relay
-pub fn handle_ws(
-    state: Arc<RouterState>,
-    addr: SocketAddr,
-    ws: RawSocketUpgrade,
-) -> impl IntoResponse {
+pub fn handle_ws(state: Arc<RouterState>, addr: SocketAddr, ws: RawSocketUpgrade) -> Response {
     ws.on_upgrade(async move |socket| {
         if let Err(err) = state.relay.take_connection(socket, addr).await {
             tracing::error!(addr = %addr, error = %err, "Failed to handle WebSocket connection");

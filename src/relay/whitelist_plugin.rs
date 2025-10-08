@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::net::SocketAddr;
+use std::{net::SocketAddr, sync::Arc};
 
 use nostr::{
     event::{Event, TagStandard, Tags},
@@ -22,18 +22,24 @@ use nostr::{
     util::BoxedFuture,
 };
 use nostr_relay_builder::builder::{PolicyResult, WritePolicy};
+use parking_lot::RwLock;
+
+use crate::ext_traits::PublicKeysExt;
 
 /// Plugin that manages a whitelist and blacklist, allowing only whitelisted
 /// keys or blocking blacklisted ones.
 #[derive(Debug)]
 pub struct WhitelistPlugin {
-    whitelist: Vec<PublicKey>,
-    blacklist: Vec<PublicKey>,
+    whitelist: Arc<RwLock<Vec<PublicKey>>>,
+    blacklist: Arc<RwLock<Vec<PublicKey>>>,
 }
 
 impl WhitelistPlugin {
     /// Construct a new plugin
-    pub fn new(whitelist: Vec<PublicKey>, blacklist: Vec<PublicKey>) -> Self {
+    pub fn new(
+        whitelist: Arc<RwLock<Vec<PublicKey>>>,
+        blacklist: Arc<RwLock<Vec<PublicKey>>>,
+    ) -> Self {
         Self {
             whitelist,
             blacklist,
@@ -48,13 +54,14 @@ impl WritePolicy for WhitelistPlugin {
         _: &'a SocketAddr,
     ) -> BoxedFuture<'a, PolicyResult> {
         Box::pin(async move {
-            if !self.blacklist.is_empty() && self.blacklist.contains(&event.pubkey) {
+            if self.blacklist.contains(&event.pubkey) {
                 return PolicyResult::Reject("you are banned from posting here".to_owned());
             }
 
-            if !self.whitelist.is_empty()
-                && (!self.whitelist.contains(&event.pubkey)
-                    || !public_keys(&event.tags).any(|p| self.whitelist.contains(p)))
+            let whitelist = self.whitelist.read();
+            if !whitelist.is_empty()
+                && (!whitelist.contains(&event.pubkey)
+                    || !public_keys(&event.tags).any(|p| whitelist.contains(p)))
             {
                 return PolicyResult::Reject("not allowed to write".to_owned());
             }

@@ -67,6 +67,14 @@ pub fn is_ws_upgrade(headers: &HeaderMap<HeaderValue>) -> bool {
             .is_some_and(|value_str| value_str.to_lowercase() == "websocket")
 }
 
+/// Checks if the provided headers indicate a NIP-86 request
+pub fn is_nip86_req(headers: &HeaderMap<HeaderValue>) -> bool {
+    headers
+        .get("content-type")
+        .and_then(|content_value| content_value.to_str().ok())
+        .is_some_and(|content_str| content_str.to_lowercase() == "application/nostr+json+rpc")
+}
+
 /// Returns the content of the homepage if the file exists, otherwise the
 /// default homepage
 pub fn homepage_content() -> String {

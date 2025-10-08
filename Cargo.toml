@@ -14,25 +14,36 @@ rust-version = "1.88.0"
 # homepage      = "https://relay.n34.dev"
 
 [dependencies]
-axum                = { version = "0.8.6", features = ["http2", "ws"] }
+tokio = { version = "1.47.1", features = [
+  "macros",
+  "rt-multi-thread",
+  "signal",
+] }
+
+axum               = { version = "0.8.6", features = ["http2", "ws"] }
+config             = { version = "0.15.15", default-features = false, features = ["toml"] }
+nostr              = { version = "0.43.1", default-features = false, features = ["std"] }
+parking_lot        = { version = "0.12.5", features = ["serde"] }
+serde              = { version = "1.0.219", features = ["rc"] }
+strum              = { version = "0.27.2", features = ["derive"] }
+tower-http         = { version = "0.6.6", features = ["trace"] }
+tracing-subscriber = { version = "0.3.20", features = ["env-filter"] }
+
 base64              = "0.22.1"
-config              = { version = "0.15.15", default-features = false, features = ["toml"] }
 const_format        = "0.2.34"
 convert_case        = "0.8.0"
+easy-ext            = "1.0.2"
 hyper               = "1.7.0"
 hyper-util          = "0.1.17"
-nostr               = { version = "0.43.1", default-features = false, features = ["std"] }
 nostr-database      = "0.43.0"
 nostr-lmdb          = "0.43.0"
 nostr-relay-builder = "0.43.0"
-serde               = "1.0.219"
+serde_json          = "1.0.145"
 sha1                = "0.10.6"
+sha2                = "0.10.9"
 thiserror           = "2.0.16"
-tokio               = { version = "1.47.1", features = ["macros", "rt-multi-thread", "signal"] }
 toml                = "0.9.5"
-tower-http          = { version = "0.6.6", features = ["trace"] }
 tracing             = "0.1.41"
-tracing-subscriber  = { version = "0.3.20", features = ["env-filter"] }
 
 [profile.release]
 lto       = "fat"

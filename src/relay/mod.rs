@@ -14,6 +14,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
+use std::sync::Arc;
+
 use nostr_lmdb::NostrLmdbBuilder;
 use nostr_relay_builder::{
     LocalRelay,
@@ -49,8 +51,8 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
                 .build()?,
         )
         .write_policy(whitelist_plugin::WhitelistPlugin::new(
-            config.relay.whitelist.clone(),
-            config.relay.blacklist.clone(),
+            Arc::clone(&config.relay.whitelist),
+            Arc::clone(&config.relay.blacklist),
         ))
         .write_policy(event_size_plugin::EventSizePlugin(
             config.relay.max_event_size,
