@@ -16,9 +16,9 @@
 
 use std::sync::Arc;
 
-use nostr::{key::PublicKey, nips::nip19::ToBech32};
+use nostr::{event::Kind, key::PublicKey, nips::nip19::ToBech32};
 use parking_lot::RwLock;
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Serializes a vector of public keys into a list of bech32-encoded `npub`
 /// strings.
@@ -32,4 +32,16 @@ pub fn pubkeys_ser<S: Serializer>(
         .map(|pkey| pkey.to_bech32().expect("Infallible"))
         .collect::<Vec<_>>()
         .serialize(serializer)
+}
+
+/// Deserialize the kind from a number
+pub fn kind_de<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Arc<RwLock<Vec<Kind>>>, D::Error> {
+    Ok(Arc::new(RwLock::new(
+        Vec::<u16>::deserialize(deserializer)?
+            .into_iter()
+            .map(Kind::from)
+            .collect(),
+    )))
 }

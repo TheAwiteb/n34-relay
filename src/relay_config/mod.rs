@@ -108,10 +108,10 @@ pub struct CoreConfig {
     #[serde(default, serialize_with = "parsers::pubkeys_ser")]
     pub admins:           ArcRwVec<PublicKey>,
     /// List of event kinds that are permitted
-    #[serde(default)]
+    #[serde(default, deserialize_with = "parsers::kind_de")]
     pub allowed_kinds:    ArcRwVec<Kind>,
     /// List of event kinds that are rejected
-    #[serde(default)]
+    #[serde(default, deserialize_with = "parsers::kind_de")]
     pub disallowed_kinds: ArcRwVec<Kind>,
 }
 
