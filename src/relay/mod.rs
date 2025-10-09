@@ -48,6 +48,14 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
                 .additional_dbs(config.lmdb.additional_dbs)
                 .build()?,
         )
+        .write_policy(event_size_plugin::EventSizePlugin(
+            config.relay.max_event_size,
+        ))
+        .write_policy(whitelist_plugin::WhitelistPlugin::new(
+            Arc::clone(&config.relay.allowed_kinds),
+            Arc::clone(&config.relay.disallowed_kinds),
+            |event| &event.kind,
+        ))
         .write_policy(
             whitelist_plugin::WhitelistPlugin::new(
                 Arc::clone(&config.relay.whitelist),
@@ -60,15 +68,7 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
                     whitelist_plugin::public_keys(&event.tags).any(|p| whitelist_lock.contains(p))
                 })
             }),
-        )
-        .write_policy(whitelist_plugin::WhitelistPlugin::new(
-            Arc::clone(&config.relay.allowed_kinds),
-            Arc::clone(&config.relay.disallowed_kinds),
-            |event| &event.kind,
-        ))
-        .write_policy(event_size_plugin::EventSizePlugin(
-            config.relay.max_event_size,
-        ));
+        );
 
     if config.relay.nip42 {
         relay_builder = relay_builder.nip42(RelayBuilderNip42 {
