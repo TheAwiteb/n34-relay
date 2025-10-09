@@ -16,12 +16,16 @@
 
 use std::sync::Arc;
 
-use nostr::key::PublicKey;
+use parking_lot::RwLock;
 use serde::Deserialize;
 use strum::VariantNames;
 
 use crate::{
-    endpoints::nip86::{errors::ApiResult, params::PubKeyWithReason, responses::Nip86Result},
+    endpoints::nip86::{
+        errors::ApiResult,
+        params::{KindParam, PubKeyWithReason},
+        responses::Nip86Result,
+    },
     router_state::RouterState,
 };
 
@@ -35,9 +39,13 @@ type EmptyParams = [u8; 0];
 pub enum Nip86Request {
     SupportedMethods { params: EmptyParams },
     AllowPubkey { params: PubKeyWithReason },
+    AllowKind { params: KindParam },
     BanPubkey { params: PubKeyWithReason },
+    DisallowKind { params: KindParam },
     ListAllowedPubkeys { params: EmptyParams },
     ListBannedPubkeys { params: EmptyParams },
+    ListAllowedKinds { params: EmptyParams },
+    ListDisallowedKinds { params: EmptyParams },
 }
 
 impl Nip86Request {
@@ -47,59 +55,95 @@ impl Nip86Request {
             Nip86Request::SupportedMethods { .. } => {
                 Ok(Nip86Result::SupportedMethods(Self::VARIANTS))
             }
-            Nip86Request::AllowPubkey { params } => list_key::<true>(state, params.pubkey).await,
-            Nip86Request::BanPubkey { params } => list_key::<false>(state, params.pubkey).await,
-            Nip86Request::ListAllowedPubkeys { .. } => list_keys::<true>(&state),
-            Nip86Request::ListBannedPubkeys { .. } => list_keys::<false>(&state),
+            Nip86Request::AllowPubkey { params } => {
+                list_value(
+                    Arc::clone(&state.config.relay.whitelist),
+                    Arc::clone(&state.config.relay.blacklist),
+                    params.pubkey,
+                )
+            }
+            Nip86Request::BanPubkey { params } => {
+                list_value(
+                    Arc::clone(&state.config.relay.blacklist),
+                    Arc::clone(&state.config.relay.whitelist),
+                    params.pubkey,
+                )
+            }
+            Nip86Request::AllowKind { params } => {
+                list_value(
+                    Arc::clone(&state.config.relay.allowed_kinds),
+                    Arc::clone(&state.config.relay.disallowed_kinds),
+                    params.kind,
+                )
+            }
+            Nip86Request::DisallowKind { params } => {
+                list_value(
+                    Arc::clone(&state.config.relay.disallowed_kinds),
+                    Arc::clone(&state.config.relay.allowed_kinds),
+                    params.kind,
+                )
+            }
+            Nip86Request::ListAllowedPubkeys { .. } => {
+                list_values(Arc::clone(&state.config.relay.whitelist), |pkeys| {
+                    Nip86Result::PublicKeysAndReason(
+                        pkeys.into_iter().map(PubKeyWithReason::from).collect(),
+                    )
+                })
+            }
+            Nip86Request::ListBannedPubkeys { .. } => {
+                list_values(Arc::clone(&state.config.relay.blacklist), |pkeys| {
+                    Nip86Result::PublicKeysAndReason(
+                        pkeys.into_iter().map(PubKeyWithReason::from).collect(),
+                    )
+                })
+            }
+            Nip86Request::ListAllowedKinds { .. } => {
+                list_values(
+                    Arc::clone(&state.config.relay.allowed_kinds),
+                    Nip86Result::Kinds,
+                )
+            }
+            Nip86Request::ListDisallowedKinds { .. } => {
+                list_values(
+                    Arc::clone(&state.config.relay.disallowed_kinds),
+                    Nip86Result::Kinds,
+                )
+            }
         }
+    }
+
+    /// Checks if the request can only be performed by the super admin (the
+    /// first admin in the list).
+    #[inline]
+    pub fn only_superadmin(&self) -> bool {
+        false
     }
 }
 
-/// Adds a public key to either the whitelist or blacklist based on the
-/// `WHITELIST` flag.
-///
-/// If `WHITELIST` is `true`, the key is added to the whitelist and removed from
-/// the blacklist. If `WHITELIST` is `false`, the key is added to the blacklist
-/// and removed from the whitelist.
-async fn list_key<const WHITELIST: bool>(
-    state: Arc<RouterState>,
-    pkey: PublicKey,
+/// Adds a value to either the whitelist or blacklist, perhaps :).
+fn list_value<T: PartialEq>(
+    add_to: Arc<RwLock<Vec<T>>>,
+    remove_from: Arc<RwLock<Vec<T>>>,
+    value: T,
 ) -> ApiResult<Nip86Result> {
-    let (mut add_to, mut remove_from) = if WHITELIST {
-        (
-            state.config.relay.whitelist.write(),
-            state.config.relay.blacklist.write(),
-        )
-    } else {
-        (
-            state.config.relay.blacklist.write(),
-            state.config.relay.whitelist.write(),
-        )
-    };
+    let mut add_to_lock = add_to.write();
+    let mut remove_from_lock = remove_from.write();
 
-    if !add_to.contains(&pkey) {
-        add_to.push(pkey);
+    if remove_from_lock.contains(&value) {
+        remove_from_lock.retain(|p| p != &value)
     }
 
-    if remove_from.contains(&pkey) {
-        remove_from.retain(|p| p != &pkey)
+    if !add_to_lock.contains(&value) {
+        add_to_lock.push(value);
     }
 
     Ok(Nip86Result::True)
 }
 
-/// List public keys. Whitelist or blacklist
-fn list_keys<const WHITELIST: bool>(state: &RouterState) -> ApiResult<Nip86Result> {
-    Ok(Nip86Result::PublicKeysAndReason(
-        if WHITELIST {
-            state.config.relay.whitelist.as_ref()
-        } else {
-            state.config.relay.blacklist.as_ref()
-        }
-        .read()
-        .iter()
-        .copied()
-        .map(PubKeyWithReason::from)
-        .collect(),
-    ))
+/// List values. Whitelist or blacklist, perhaps :)
+fn list_values<T: Copy>(
+    list_from: Arc<RwLock<Vec<T>>>,
+    result_fn: impl FnOnce(Vec<T>) -> Nip86Result,
+) -> ApiResult<Nip86Result> {
+    Ok(result_fn(list_from.read().iter().copied().collect()))
 }

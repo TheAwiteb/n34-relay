@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use nostr::key::PublicKey;
+use nostr::{event::Kind, key::PublicKey};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Public key paired with an optional reason.
@@ -34,6 +34,12 @@ impl From<PublicKey> for PubKeyWithReason {
     }
 }
 
+
+/// A kind
+pub struct KindParam {
+    pub kind: Kind,
+}
+
 impl<'de> Deserialize<'de> for PubKeyWithReason {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -49,6 +55,21 @@ impl<'de> Deserialize<'de> for PubKeyWithReason {
         let reason = params.into_iter().nth(1);
 
         Ok(Self { pubkey, reason })
+    }
+}
+
+impl<'de> Deserialize<'de> for KindParam {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        Ok(Self {
+            kind: Kind::from(
+                *Vec::<u16>::deserialize(deserializer)?
+                    .first()
+                    .ok_or_else(|| de_err::<D>("Missing required parameter: kind"))?,
+            ),
+        })
     }
 }
 

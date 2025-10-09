@@ -19,6 +19,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use hyper::StatusCode;
+use nostr::event::Kind;
 use serde::{Serialize, Serializer};
 
 use crate::endpoints::nip86::{errors::ApiError, params::PubKeyWithReason};
@@ -42,6 +43,7 @@ pub enum Nip86Result {
     #[serde(serialize_with = "always_true")]
     True,
     PublicKeysAndReason(Vec<PubKeyWithReason>),
+    Kinds(Vec<Kind>),
     SupportedMethods(&'static [&'static str]),
 }
 
