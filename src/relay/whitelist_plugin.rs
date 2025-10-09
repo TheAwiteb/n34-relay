@@ -23,16 +23,16 @@ use nostr::{
     util::BoxedFuture,
 };
 use nostr_relay_builder::builder::{PolicyResult, WritePolicy};
-use parking_lot::{RwLock, RwLockReadGuard};
+use parking_lot::RwLock;
 
 use crate::ext_traits::RwlockVecExt;
 
-type ExtraCheckFn<T> = fn(
-    RwLockReadGuard<Vec<T>>,
-    RwLockReadGuard<Vec<T>>,
-    &Event,
-    &T,
-) -> Pin<Box<dyn Future<Output = bool> + Send>>;
+type ExtraCheckFn<T> = for<'a> fn(
+    Arc<RwLock<Vec<T>>>,
+    Arc<RwLock<Vec<T>>>,
+    &'a Event,
+    &'a T,
+) -> Pin<Box<dyn Future<Output = bool> + Send + 'a>>;
 
 /// Manages a whitelist and blacklist, allowing only whitelisted items or
 /// blocking blacklisted ones.
@@ -89,7 +89,13 @@ impl<T: PartialEq + fmt::Debug + Send + Sync> WritePolicy for WhitelistPlugin<T>
             // For lazy evaluation
             let extra_fn_result = async || {
                 if let Some(f) = self.extra_check {
-                    return f(self.whitelist.read(), self.blacklist.read(), event, data).await;
+                    return f(
+                        Arc::clone(&self.whitelist),
+                        Arc::clone(&self.blacklist),
+                        event,
+                        data,
+                    )
+                    .await;
                 }
                 true
             };

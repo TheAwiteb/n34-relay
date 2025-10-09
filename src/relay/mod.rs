@@ -55,7 +55,10 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
                 |event| &event.pubkey,
             )
             .extra_check(|whitelist, _, event, _| {
-                whitelist_plugin::public_keys(&event.tags).any(|p| whitelist.contains(p))
+                Box::pin(async move {
+                    let whitelist_lock = whitelist.read();
+                    whitelist_plugin::public_keys(&event.tags).any(|p| whitelist_lock.contains(p))
+                })
             }),
         )
         .write_policy(whitelist_plugin::WhitelistPlugin::new(
