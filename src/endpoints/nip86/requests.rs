@@ -23,7 +23,7 @@ use strum::VariantNames;
 use crate::{
     endpoints::nip86::{
         errors::ApiResult,
-        params::{KindParam, PubKeyWithReason},
+        params::{KindParam, PubKeyWithReason, PublicKeyParam},
         responses::Nip86Result,
     },
     router_state::RouterState,
@@ -40,12 +40,15 @@ pub enum Nip86Request {
     SupportedMethods { params: EmptyParams },
     AllowPubkey { params: PubKeyWithReason },
     AllowKind { params: KindParam },
+    AddAdmin { params: PublicKeyParam },
     BanPubkey { params: PubKeyWithReason },
     DisallowKind { params: KindParam },
+    RemoveAdmin { params: PublicKeyParam },
     ListAllowedPubkeys { params: EmptyParams },
     ListBannedPubkeys { params: EmptyParams },
     ListAllowedKinds { params: EmptyParams },
     ListDisallowedKinds { params: EmptyParams },
+    ListAdmins { params: EmptyParams },
 }
 
 impl Nip86Request {
@@ -57,32 +60,42 @@ impl Nip86Request {
             }
             Nip86Request::AllowPubkey { params } => {
                 list_value(
-                    Arc::clone(&state.config.relay.whitelist),
-                    Arc::clone(&state.config.relay.blacklist),
+                    Some(Arc::clone(&state.config.relay.whitelist)),
+                    Some(Arc::clone(&state.config.relay.blacklist)),
                     params.pubkey,
                 )
             }
             Nip86Request::BanPubkey { params } => {
                 list_value(
-                    Arc::clone(&state.config.relay.blacklist),
-                    Arc::clone(&state.config.relay.whitelist),
+                    Some(Arc::clone(&state.config.relay.blacklist)),
+                    Some(Arc::clone(&state.config.relay.whitelist)),
                     params.pubkey,
                 )
             }
-            Nip86Request::AllowKind { params } => {
+            Nip86Request::AllowKind {
+                params: KindParam(kind),
+            } => {
                 list_value(
-                    Arc::clone(&state.config.relay.allowed_kinds),
-                    Arc::clone(&state.config.relay.disallowed_kinds),
-                    params.kind,
+                    Some(Arc::clone(&state.config.relay.allowed_kinds)),
+                    Some(Arc::clone(&state.config.relay.disallowed_kinds)),
+                    kind,
                 )
             }
-            Nip86Request::DisallowKind { params } => {
+            Nip86Request::DisallowKind {
+                params: KindParam(kind),
+            } => {
                 list_value(
-                    Arc::clone(&state.config.relay.disallowed_kinds),
-                    Arc::clone(&state.config.relay.allowed_kinds),
-                    params.kind,
+                    Some(Arc::clone(&state.config.relay.disallowed_kinds)),
+                    Some(Arc::clone(&state.config.relay.allowed_kinds)),
+                    kind,
                 )
             }
+            Nip86Request::AddAdmin {
+                params: PublicKeyParam(pkey),
+            } => list_value(Some(Arc::clone(&state.config.relay.admins)), None, pkey),
+            Nip86Request::RemoveAdmin {
+                params: PublicKeyParam(pkey),
+            } => list_value(None, Some(Arc::clone(&state.config.relay.admins)), pkey),
             Nip86Request::ListAllowedPubkeys { .. } => {
                 list_values(Arc::clone(&state.config.relay.whitelist), |pkeys| {
                     Nip86Result::PublicKeysAndReason(
@@ -109,6 +122,12 @@ impl Nip86Request {
                     Nip86Result::Kinds,
                 )
             }
+            Nip86Request::ListAdmins { .. } => {
+                list_values(
+                    Arc::clone(&state.config.relay.admins),
+                    Nip86Result::PublicKeys,
+                )
+            }
         }
     }
 
@@ -116,25 +135,31 @@ impl Nip86Request {
     /// first admin in the list).
     #[inline]
     pub fn only_superadmin(&self) -> bool {
-        false
+        matches!(
+            self,
+            Self::AddAdmin { .. } | Self::RemoveAdmin { .. } | Self::ListAdmins { .. }
+        )
     }
 }
 
 /// Adds a value to either the whitelist or blacklist, perhaps :).
 fn list_value<T: PartialEq>(
-    add_to: Arc<RwLock<Vec<T>>>,
-    remove_from: Arc<RwLock<Vec<T>>>,
+    add_to: Option<Arc<RwLock<Vec<T>>>>,
+    remove_from: Option<Arc<RwLock<Vec<T>>>>,
     value: T,
 ) -> ApiResult<Nip86Result> {
-    let mut add_to_lock = add_to.write();
-    let mut remove_from_lock = remove_from.write();
-
-    if remove_from_lock.contains(&value) {
-        remove_from_lock.retain(|p| p != &value)
+    if let Some(remove_from) = remove_from {
+        let mut remove_from_lock = remove_from.write();
+        if remove_from_lock.contains(&value) {
+            remove_from_lock.retain(|p| p != &value)
+        }
     }
 
-    if !add_to_lock.contains(&value) {
-        add_to_lock.push(value);
+    if let Some(add_to) = add_to {
+        let mut add_to_lock = add_to.write();
+        if !add_to_lock.contains(&value) {
+            add_to_lock.push(value);
+        }
     }
 
     Ok(Nip86Result::True)

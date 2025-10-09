@@ -38,6 +38,8 @@ pub enum ApiError {
     InvalidNostrEventToken,
     #[error("Access denied: administrator privileges required")]
     NotAdmin,
+    #[error("Access denied: this request is restricted to super administrator only")]
+    NotSuperAdmin,
     #[error("Invalid event ID in authorization token")]
     InvalidEventId,
     #[error("Authorization token must use event kind 27235")]

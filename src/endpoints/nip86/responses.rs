@@ -19,7 +19,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use hyper::StatusCode;
-use nostr::event::Kind;
+use nostr::{event::Kind, key::PublicKey};
 use serde::{Serialize, Serializer};
 
 use crate::endpoints::nip86::{errors::ApiError, params::PubKeyWithReason};
@@ -44,6 +44,8 @@ pub enum Nip86Result {
     True,
     PublicKeysAndReason(Vec<PubKeyWithReason>),
     Kinds(Vec<Kind>),
+    #[serde(serialize_with = "hex_pubkeys_ser")]
+    PublicKeys(Vec<PublicKey>),
     SupportedMethods(&'static [&'static str]),
 }
 
@@ -97,4 +99,17 @@ where
     S: Serializer,
 {
     true.serialize(s)
+}
+
+
+/// Serialize to a list of hex public keys
+fn hex_pubkeys_ser<S>(pkeys: &[PublicKey], s: S) -> Result<S::Ok, S::Error>
+where
+    S: Serializer,
+{
+    pkeys
+        .iter()
+        .map(PublicKey::to_hex)
+        .collect::<Vec<_>>()
+        .serialize(s)
 }

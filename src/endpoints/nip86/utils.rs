@@ -25,6 +25,7 @@ use hyper::{HeaderMap, Method};
 use nostr::{
     event::{Event, Kind, TagKind},
     filter::Alphabet,
+    key::PublicKey,
     util::JsonUtil,
 };
 
@@ -52,7 +53,8 @@ pub fn get_auth_token(headers: &HeaderMap<HeaderValue>) -> ApiResult<&str> {
         })
 }
 
-/// Verifies a NIP-98 HTTP auth token and returns its payload hash if valid.
+/// Verifies a NIP-98 HTTP auth token and returns its author and payload hash if
+/// valid.
 ///
 /// The token must be from an admin, properly signed, and match the request
 /// method and relay URL.
@@ -61,7 +63,7 @@ pub fn get_payload_hash(
     base64_str: impl AsRef<str>,
     request_method: &Method,
     state: &RouterState,
-) -> ApiResult<String> {
+) -> ApiResult<(PublicKey, String)> {
     // Attempt to decode the base64 string using various base64 standards (standard,
     // standard without padding, URL-safe, and URL-safe without padding) since
     // NIP-98 (HTTP Auth) does not specify which base64 variant to use.
@@ -122,11 +124,14 @@ pub fn get_payload_hash(
         return Err(ApiError::InvalidSignature);
     }
 
-    event
-        .tags
-        .find(TagKind::Payload)
-        .and_then(|tag| tag.content().map(|s| s.to_owned()))
-        .ok_or(ApiError::MissingPayloadHash)
+    Ok((
+        event.pubkey,
+        event
+            .tags
+            .find(TagKind::Payload)
+            .and_then(|tag| tag.content().map(|s| s.to_owned()))
+            .ok_or(ApiError::MissingPayloadHash)?,
+    ))
 }
 
 /// Removes the line number and column details from a serde_json error message,

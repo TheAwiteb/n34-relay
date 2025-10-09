@@ -25,7 +25,11 @@ use nostr::hashes::hex::DisplayHex;
 use sha1::Digest;
 
 use crate::{
-    endpoints::nip86::errors::{ApiError, ApiResult},
+    endpoints::nip86::{
+        errors::{ApiError, ApiResult},
+        requests::Nip86Request,
+    },
+    ext_traits::RwlockVecExt,
     router_state::RouterState,
 };
 
@@ -42,7 +46,7 @@ mod utils;
 
 /// A main NIP86 API handler.
 pub async fn main_nip86_handler(state: Arc<RouterState>, request: Request) -> ApiResult<Response> {
-    let payload_hash = utils::get_payload_hash(
+    let (request_author, payload_hash) = utils::get_payload_hash(
         utils::get_auth_token(request.headers())?,
         request.method(),
         state.as_ref(),
@@ -56,10 +60,15 @@ pub async fn main_nip86_handler(state: Arc<RouterState>, request: Request) -> Ap
         return Err(ApiError::IncorrectBodyHash);
     }
 
-    serde_json::from_slice::<requests::Nip86Request>(&request_body)
-        .map_err(|err| {
-            ApiError::InvalidRpcRequest(utils::remove_line_number(&err.to_string()).to_owned())
-        })?
+    let rpc_request: Nip86Request = serde_json::from_slice(&request_body).map_err(|err| {
+        ApiError::InvalidRpcRequest(utils::remove_line_number(&err.to_string()).to_owned())
+    })?;
+
+    if rpc_request.only_superadmin() && !state.config.relay.admins.is_first(&request_author) {
+        return Err(ApiError::NotSuperAdmin);
+    }
+
+    rpc_request
         .run(state)
         .await
         .map(IntoResponse::into_response)

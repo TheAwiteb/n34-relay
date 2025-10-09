@@ -35,4 +35,11 @@ pub impl<T: PartialEq> Arc<RwLock<Vec<T>>> {
     fn contains(&self, val: &T) -> bool {
         self.read().contains(val)
     }
+
+    /// Returns `true` if the giveing value is the first value in the list
+    fn is_first(&self, value: &T) -> bool {
+        self.read()
+            .first()
+            .is_some_and(|first_value| first_value == value)
+    }
 }

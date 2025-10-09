@@ -25,6 +25,12 @@ pub struct PubKeyWithReason {
     pub reason: Option<String>,
 }
 
+/// A kind
+pub struct KindParam(pub Kind);
+
+/// A public key
+pub struct PublicKeyParam(pub PublicKey);
+
 impl From<PublicKey> for PubKeyWithReason {
     fn from(pubkey: PublicKey) -> Self {
         Self {
@@ -32,12 +38,6 @@ impl From<PublicKey> for PubKeyWithReason {
             reason: None,
         }
     }
-}
-
-
-/// A kind
-pub struct KindParam {
-    pub kind: Kind,
 }
 
 impl<'de> Deserialize<'de> for PubKeyWithReason {
@@ -63,13 +63,28 @@ impl<'de> Deserialize<'de> for KindParam {
     where
         D: Deserializer<'de>,
     {
-        Ok(Self {
-            kind: Kind::from(
-                *Vec::<u16>::deserialize(deserializer)?
-                    .first()
-                    .ok_or_else(|| de_err::<D>("Missing required parameter: kind"))?,
-            ),
-        })
+        Ok(Self(Kind::from(
+            *Vec::<u16>::deserialize(deserializer)?
+                .first()
+                .ok_or_else(|| de_err::<D>("Missing required parameter: kind"))?,
+        )))
+    }
+}
+
+impl<'de> Deserialize<'de> for PublicKeyParam {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        Ok(Self(
+            PublicKey::parse(
+                &Vec::<String>::deserialize(deserializer)?
+                    .into_iter()
+                    .next()
+                    .ok_or_else(|| de_err::<D>("Missing required parameter: public key"))?,
+            )
+            .map_err(|_| de_err::<D>("Invalid public key format"))?,
+        ))
     }
 }
 
