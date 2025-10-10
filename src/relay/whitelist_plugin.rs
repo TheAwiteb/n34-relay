@@ -97,13 +97,15 @@ impl<T: PartialEq + fmt::Debug + Send + Sync> WritePolicy for WhitelistPlugin<T>
                     )
                     .await;
                 }
-                true
+                false
             };
 
-            if !is_blacklisted && is_whitelisted && extra_fn_result().await {
+            // Accept the event if `data` is not blacklisted and either whitelisted or
+            // approved by `extra_fn`. Otherwise, reject the event.
+            if !is_blacklisted && (is_whitelisted || extra_fn_result().await) {
                 PolicyResult::Accept
             } else {
-                PolicyResult::Reject("this event are not allowed here".to_owned())
+                PolicyResult::Reject("this event is not allowed here".to_owned())
             }
         })
     }
