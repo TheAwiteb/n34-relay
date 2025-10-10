@@ -24,10 +24,12 @@ use crate::pathes;
 pub mod net {
     use super::*;
 
+    #[inline]
     pub const fn ip_addr() -> IpAddr {
         IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1))
     }
 
+    #[inline]
     pub const fn port() -> u16 {
         3598
     }
@@ -37,10 +39,12 @@ pub mod net {
 pub mod lmdb {
     use super::*;
 
+    #[inline]
     pub fn dir() -> PathBuf {
         pathes::lmdb_dir_path()
     }
 
+    #[inline]
     pub const fn map_size() -> usize {
         if cfg!(target_pointer_width = "32") {
             1024 * 1024 * 1024 * 4
@@ -49,10 +53,12 @@ pub mod lmdb {
         }
     }
 
+    #[inline]
     pub const fn max_readers() -> u32 {
         126
     }
 
+    #[inline]
     pub const fn additional_dbs() -> u32 {
         0
     }
@@ -60,10 +66,12 @@ pub mod lmdb {
 
 /// `RatelimitConfig` defaults
 pub mod ratelimit {
+    #[inline]
     pub const fn max_queries() -> usize {
         500
     }
 
+    #[inline]
     pub const fn events_per_minute() -> u32 {
         120
     }
@@ -71,18 +79,17 @@ pub mod ratelimit {
 
 /// `RelayConfig` defaults
 pub mod relay {
+    #[inline]
     pub const fn nip42() -> bool {
         false
     }
 
-    pub const fn max_connections() -> Option<usize> {
-        None
-    }
-
+    #[inline]
     pub const fn min_pow() -> u8 {
         0
     }
 
+    #[inline]
     pub const fn max_event_size() -> usize {
         1024 * 150
     }
@@ -90,7 +97,7 @@ pub mod relay {
 
 impl Default for super::NetworkConfig {
     fn default() -> Self {
-        use net::*;
+        use self::net::*;
 
         Self {
             ip:   ip_addr(),
@@ -101,7 +108,7 @@ impl Default for super::NetworkConfig {
 
 impl Default for super::LmdbConfig {
     fn default() -> Self {
-        use lmdb::*;
+        use self::lmdb::*;
 
         Self {
             dir:            dir(),
@@ -114,7 +121,7 @@ impl Default for super::LmdbConfig {
 
 impl Default for super::RatelimitConfig {
     fn default() -> Self {
-        use ratelimit::*;
+        use self::ratelimit::*;
 
         Self {
             max_queries:       max_queries(),
@@ -130,7 +137,7 @@ impl Default for super::CoreConfig {
         Self {
             domain:           String::new(),
             nip42:            nip42(),
-            max_connections:  max_connections(),
+            max_connections:  None,
             min_pow:          min_pow(),
             max_event_size:   max_event_size(),
             whitelist:        RwlockVecExt::new_empty(),

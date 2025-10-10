@@ -90,7 +90,7 @@ pub struct CoreConfig {
     #[serde(default = "defaults::relay::nip42")]
     pub nip42:            bool,
     /// Maximum number of connections allowed. Defaults to no limit.
-    #[serde(default = "defaults::relay::max_connections")]
+    #[serde(default)]
     pub max_connections:  Option<usize>,
     /// Minimum Proof of Work difficulty. Defaults to `0`.
     #[serde(default = "defaults::relay::min_pow")]
