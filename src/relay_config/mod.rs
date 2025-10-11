@@ -99,13 +99,13 @@ pub struct RatelimitConfig {
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Nip11Config {
     /// Name of the relay.
-    pub name:             Option<RwLock<String>>,
+    pub name:             RwLock<Option<String>>,
     /// Description of the relay.
-    pub description:      Option<RwLock<String>>,
+    pub description:      RwLock<Option<String>>,
     /// URL of the relay's banner image.
-    pub banner:           Option<RwLock<Url>>,
+    pub banner:           RwLock<Option<Url>>,
     /// URL of the relay's icon image.
-    pub icon:             Option<RwLock<Url>>,
+    pub icon:             RwLock<Option<Url>>,
     /// Public key of the relay's administrator.
     pub admin:            Option<PublicKey>,
     /// Alternate contact information for the relay administrator.

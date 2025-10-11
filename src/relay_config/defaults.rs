@@ -17,6 +17,8 @@
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 
+use parking_lot::RwLock;
+
 use crate::ext_traits::RwlockVecExt;
 use crate::pathes;
 
@@ -169,10 +171,10 @@ impl Default for super::Nip11Config {
         use self::nip11::*;
 
         Self {
-            name:             Option::None,
-            description:      Option::None,
-            banner:           Option::None,
-            icon:             Option::None,
+            name:             RwLock::new(None),
+            description:      RwLock::new(None),
+            banner:           RwLock::new(None),
+            icon:             RwLock::new(None),
             admin:            Option::None,
             contact:          Option::None,
             privacy_policy:   Option::None,

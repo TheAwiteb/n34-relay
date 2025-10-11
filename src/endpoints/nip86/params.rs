@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use nostr::{event::Kind, key::PublicKey};
+use nostr::{event::Kind, key::PublicKey, types::Url};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Public key paired with an optional reason.
@@ -30,6 +30,12 @@ pub struct KindParam(pub Kind);
 
 /// A public key
 pub struct PublicKeyParam(pub PublicKey);
+
+/// A single string
+pub struct StringParam(pub String);
+
+/// A signle URL
+pub struct UrlParam(pub Url);
 
 impl From<PublicKey> for PubKeyWithReason {
     fn from(pubkey: PublicKey) -> Self {
@@ -71,19 +77,42 @@ impl<'de> Deserialize<'de> for KindParam {
     }
 }
 
+impl<'de> Deserialize<'de> for StringParam {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        Ok(Self(
+            Vec::<String>::deserialize(deserializer)?
+                .into_iter()
+                .next()
+                .ok_or_else(|| {
+                    de_err::<D>("Expected at least one string in the list, but found none")
+                })?,
+        ))
+    }
+}
+
 impl<'de> Deserialize<'de> for PublicKeyParam {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: Deserializer<'de>,
     {
         Ok(Self(
-            PublicKey::parse(
-                &Vec::<String>::deserialize(deserializer)?
-                    .into_iter()
-                    .next()
-                    .ok_or_else(|| de_err::<D>("Missing required parameter: public key"))?,
-            )
-            .map_err(|_| de_err::<D>("Invalid public key format"))?,
+            PublicKey::parse(&StringParam::deserialize(deserializer)?.0)
+                .map_err(|_| de_err::<D>("Invalid public key format"))?,
+        ))
+    }
+}
+
+impl<'de> Deserialize<'de> for UrlParam {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        Ok(Self(
+            Url::parse(&StringParam::deserialize(deserializer)?.0)
+                .map_err(|_| de_err::<D>("Invalid URL"))?,
         ))
     }
 }

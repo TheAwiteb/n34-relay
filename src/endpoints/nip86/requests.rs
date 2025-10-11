@@ -23,7 +23,7 @@ use strum::VariantNames;
 use crate::{
     endpoints::nip86::{
         errors::ApiResult,
-        params::{KindParam, PubKeyWithReason, PublicKeyParam},
+        params::{KindParam, PubKeyWithReason, PublicKeyParam, StringParam, UrlParam},
         responses::Nip86Result,
     },
     router_state::RouterState,
@@ -38,6 +38,10 @@ type EmptyParams = [u8; 0];
 #[allow(dead_code)] // `EmptyParams` will never read
 pub enum Nip86Request {
     SupportedMethods { params: EmptyParams },
+    ChangeRelayName { params: StringParam },
+    ChangeRelayDescription { params: StringParam },
+    ChangeRelayIcon { params: UrlParam },
+    ChangeRelayBanner { params: UrlParam },
     AllowPubkey { params: PubKeyWithReason },
     AllowKind { params: KindParam },
     AddAdmin { params: PublicKeyParam },
@@ -57,6 +61,30 @@ impl Nip86Request {
         match self {
             Nip86Request::SupportedMethods { .. } => {
                 Ok(Nip86Result::SupportedMethods(Self::VARIANTS))
+            }
+            Nip86Request::ChangeRelayName {
+                params: StringParam(new_name),
+            } => {
+                *state.config.nip11.name.write() = Some(new_name);
+                Ok(Nip86Result::True)
+            }
+            Nip86Request::ChangeRelayDescription {
+                params: StringParam(new_description),
+            } => {
+                *state.config.nip11.description.write() = Some(new_description);
+                Ok(Nip86Result::True)
+            }
+            Nip86Request::ChangeRelayIcon {
+                params: UrlParam(new_icon),
+            } => {
+                *state.config.nip11.icon.write() = Some(new_icon);
+                Ok(Nip86Result::True)
+            }
+            Nip86Request::ChangeRelayBanner {
+                params: UrlParam(new_banner),
+            } => {
+                *state.config.nip11.banner.write() = Some(new_banner);
+                Ok(Nip86Result::True)
             }
             Nip86Request::AllowPubkey { params } => {
                 list_value(
