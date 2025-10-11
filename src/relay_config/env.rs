@@ -22,7 +22,10 @@ use convert_case::{Case, Casing};
 use serde::{Deserialize, Serialize};
 
 use super::{CoreConfig, LmdbConfig, NetworkConfig, RelayConfig};
-use crate::{errors::RelayError, relay_config::RatelimitConfig};
+use crate::{
+    errors::RelayError,
+    relay_config::{Nip11Config, RatelimitConfig},
+};
 
 /// Prefix used for all environment variables.
 pub const ENV_PREFIX: &str = "N34_RELAY";
@@ -119,6 +122,23 @@ impl ConfigFromEnv<2> for RatelimitConfig {
     const KEYS: [(&'static str, bool); 2] = [("max_queries", false), ("events_per_minute", false)];
 }
 
+impl ConfigFromEnv<8> for Nip11Config {
+    type Err = Infallible;
+
+    const ENV_PREFIX: &str = concatcp!(ENV_PREFIX, "_NIP11");
+    const KEY: &str = "nip11.";
+    const KEYS: [(&'static str, bool); 8] = [
+        ("name", false),
+        ("description", false),
+        ("banner", false),
+        ("icon", false),
+        ("admin", false),
+        ("contact", false),
+        ("privacy_policy", false),
+        ("terms_of_service", false),
+    ];
+}
+
 impl ConfigFromEnv<10> for CoreConfig {
     type Err = Infallible;
 
@@ -152,6 +172,7 @@ impl ConfigFromEnv<0> for RelayConfig {
             .add_source(NetworkConfig::from_env().expect("Infallible"))
             .add_source(LmdbConfig::from_env().expect("Infallible"))
             .add_source(RatelimitConfig::from_env().expect("Infallible"))
+            .add_source(Nip11Config::from_env().expect("Infallible"))
             .add_source(CoreConfig::from_env().expect("Infallible"))
             .build()
             .map_err(|err| RelayError::Config(err.to_string()))

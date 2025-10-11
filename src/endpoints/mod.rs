@@ -24,9 +24,16 @@ use axum::{
     response::{Html, IntoResponse, Response},
 };
 
-use crate::{raw_websocket::RawSocketUpgrade, router_state::RouterState, utils};
+use crate::{
+    ext_traits::HeaderMapExt,
+    raw_websocket::RawSocketUpgrade,
+    router_state::RouterState,
+    utils,
+};
 
-/// Relay Management API (nip86)
+/// Relay Information Document (NIP-11)
+mod nip11;
+/// Relay Management API (NIP-86)
 mod nip86;
 
 static HOME_PAGE_CONTENT: OnceLock<String> = OnceLock::new();
@@ -40,7 +47,7 @@ pub async fn main_handler(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     req: Request,
 ) -> Response {
-    if utils::is_ws_upgrade(req.headers()) {
+    if req.headers().is_ws_upgrade() {
         match RawSocketUpgrade::from_request(req, &()).await {
             Ok(ws) => handle_ws(state, addr, ws),
             Err(err) => {
@@ -51,8 +58,10 @@ pub async fn main_handler(
                     .into_response()
             }
         }
-    } else if utils::is_nip86_req(req.headers()) {
+    } else if req.headers().is_nip86_req() {
         nip86::main_nip86_handler(state, req).await.into_response()
+    } else if req.headers().is_nip11_req() {
+        self::nip11::handler(state).await
     } else {
         Html(
             HOME_PAGE_CONTENT

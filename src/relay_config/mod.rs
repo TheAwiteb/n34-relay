@@ -14,10 +14,19 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::{fs, net::IpAddr, path::PathBuf, sync::Arc};
+use std::{
+    fs,
+    net::IpAddr,
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use config::{Config, File as FileSource, FileFormat};
-use nostr::{event::Kind, key::PublicKey};
+use either::Either;
+use nostr::{event::Kind, key::PublicKey, types::Url};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 
@@ -36,6 +45,12 @@ mod parsers;
 
 /// A type for public keys list
 type ArcRwVec<T> = Arc<RwLock<Vec<T>>>;
+
+/// Indicates whether serialization is for TOML format.
+///
+/// Some fields are skipped during deserialization from config file,
+/// but should be included when serializing to JSON.
+pub static SERIALIZE_TO_TOML: AtomicBool = AtomicBool::new(false);
 
 /// Configuration for the relay network.
 #[derive(Debug, Deserialize, Serialize)]
@@ -77,6 +92,52 @@ pub struct RatelimitConfig {
     /// Number of events allowed per minute. Defaults 120
     #[serde(default = "defaults::ratelimit::events_per_minute")]
     pub events_per_minute: u32,
+}
+
+/// Relay metadata for NIP-11.
+#[serde_with::skip_serializing_none]
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Nip11Config {
+    /// Name of the relay.
+    pub name:             Option<RwLock<String>>,
+    /// Description of the relay.
+    pub description:      Option<RwLock<String>>,
+    /// URL of the relay's banner image.
+    pub banner:           Option<RwLock<Url>>,
+    /// URL of the relay's icon image.
+    pub icon:             Option<RwLock<Url>>,
+    /// Public key of the relay's administrator.
+    pub admin:            Option<PublicKey>,
+    /// Alternate contact information for the relay administrator.
+    pub contact:          Option<String>,
+    /// URL to the relay's privacy policy document.
+    pub privacy_policy:   Option<Url>,
+    /// URL to the relay's terms of service document.
+    pub terms_of_service: Option<Url>,
+
+    // The following values are defined by the relay and not customizable by the user.
+    /// List of NIPs supported by the relay.
+    #[serde(
+        skip_deserializing,
+        skip_serializing_if = "ser_for_toml",
+        serialize_with = "parsers::eithers_ser",
+        default = "defaults::nip11::supported_nips"
+    )]
+    pub supported_nips: &'static [Either<u16, &'static str>],
+    /// Name of the relay's software.
+    #[serde(
+        skip_deserializing,
+        skip_serializing_if = "ser_for_toml",
+        default = "defaults::nip11::software"
+    )]
+    pub software:       &'static str,
+    /// Version of the relay's software.
+    #[serde(
+        skip_deserializing,
+        skip_serializing_if = "ser_for_toml",
+        default = "defaults::nip11::version"
+    )]
+    pub version:        &'static str,
 }
 
 /// Core relay-specific configs.
@@ -127,6 +188,9 @@ pub struct RelayConfig {
     /// RateLimit configuration.
     #[serde(default)]
     pub ratelimit: RatelimitConfig,
+    /// Relay's NIP-11 metadata
+    #[serde(default)]
+    pub nip11:     Nip11Config,
     /// Core relay-specific configs.
     #[serde(default, flatten)]
     pub relay:     CoreConfig,
@@ -157,9 +221,12 @@ impl Drop for RelayConfig {
         }
 
         tracing::info!("Writing the configuration to the file");
+
+        SERIALIZE_TO_TOML.store(true, Ordering::Relaxed);
         if let Err(err) = inner(self) {
             tracing::error!("Failed to write configuration to file: {err}");
         }
+        SERIALIZE_TO_TOML.store(false, Ordering::Relaxed);
     }
 }
 
@@ -170,4 +237,9 @@ impl From<RatelimitConfig> for nostr_relay_builder::builder::RateLimit {
             notes_per_minute: value.events_per_minute,
         }
     }
+}
+
+/// Returns whether serialization to TOML is enabled.
+fn ser_for_toml<T>(_: T) -> bool {
+    SERIALIZE_TO_TOML.load(Ordering::Relaxed)
 }

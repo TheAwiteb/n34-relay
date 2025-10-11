@@ -77,6 +77,40 @@ pub mod ratelimit {
     }
 }
 
+/// `Nip11Config` defaults
+pub mod nip11 {
+    use either::Either;
+
+    #[inline]
+    pub const fn supported_nips() -> &'static [Either<u16, &'static str>] {
+        use Either::*;
+
+        &[
+            Left(1),
+            Left(9),
+            Left(13),
+            // Left(17)
+            Left(40),
+            Left(42),
+            // Left(59)
+            // Left(62)
+            Left(70),
+            // Right("GRASP-01"),
+        ]
+    }
+
+    #[inline]
+    pub const fn software() -> &'static str {
+        "https://relay.n34.dev"
+    }
+
+    #[inline]
+    pub const fn version() -> &'static str {
+        // e.g. `0.1.0`
+        env!("CARGO_PKG_VERSION")
+    }
+}
+
 /// `RelayConfig` defaults
 pub mod relay {
     #[inline]
@@ -126,6 +160,27 @@ impl Default for super::RatelimitConfig {
         Self {
             max_queries:       max_queries(),
             events_per_minute: events_per_minute(),
+        }
+    }
+}
+
+impl Default for super::Nip11Config {
+    fn default() -> Self {
+        use self::nip11::*;
+
+        Self {
+            name:             Option::None,
+            description:      Option::None,
+            banner:           Option::None,
+            icon:             Option::None,
+            admin:            Option::None,
+            contact:          Option::None,
+            privacy_policy:   Option::None,
+            terms_of_service: Option::None,
+
+            supported_nips: supported_nips(),
+            software:       software(),
+            version:        version(),
         }
     }
 }

@@ -16,6 +16,11 @@
 
 use std::sync::Arc;
 
+use axum::http::HeaderValue;
+use hyper::{
+    HeaderMap,
+    header::{self, AsHeaderName},
+};
 use parking_lot::RwLock;
 
 /// Extension trait for managing a shared list of things
@@ -41,5 +46,40 @@ pub impl<T: PartialEq> Arc<RwLock<Vec<T>>> {
         self.read()
             .first()
             .is_some_and(|first_value| first_value == value)
+    }
+}
+
+/// Extension trait for header map
+#[easy_ext::ext(HeaderMapExt)]
+pub impl &HeaderMap<HeaderValue> {
+    const NOSTR_JSON_MIME: &'static str = "application/nostr+json";
+    const NOSTR_JSON_RPC_MIME: &'static str = "application/nostr+json+rpc";
+    const UPGRADE_MIME: &'static str = "upgrade";
+    const WEBSOCKET_MIME: &'static str = "websocket";
+
+    /// Checks if the header map contains the specified header and if its value
+    /// matches the given value.
+    #[inline]
+    fn is_contains(&self, header_name: impl AsHeaderName, header_value: &str) -> bool {
+        self.get(header_name)
+            .and_then(|content_value| content_value.to_str().ok())
+            .is_some_and(|content_str| content_str.eq_ignore_ascii_case(header_value))
+    }
+
+    /// Checks if the provided headers indicate an upgrade to a WebSocket
+    /// connection.
+    fn is_ws_upgrade(&self) -> bool {
+        self.is_contains(header::CONNECTION, Self::UPGRADE_MIME)
+            && self.is_contains(header::UPGRADE, Self::WEBSOCKET_MIME)
+    }
+
+    /// Checks if the provided headers indicate a NIP-86 request
+    fn is_nip86_req(&self) -> bool {
+        self.is_contains(header::CONTENT_TYPE, Self::NOSTR_JSON_RPC_MIME)
+    }
+
+    /// Checks if the provided headers indicate a NIP-11 request
+    fn is_nip11_req(&self) -> bool {
+        self.is_contains(header::ACCEPT, Self::NOSTR_JSON_MIME)
     }
 }
