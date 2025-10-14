@@ -30,12 +30,34 @@ use crate::{
 
 /// A plugin to check the event size.
 mod event_size_plugin;
-/// Plugin that manages a whitelist and blacklist, allowing only whitelisted
-/// items or blocking blacklisted ones.
-mod whitelist_plugin;
+/// Plugins manager
+mod plugins_manager;
+/// Plugins that manages a whitelist and blacklist
+mod whitelist_plugins;
 
 /// Build a relay from the config
 pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
+    let plugins = plugins_manager::PluginsManager::default()
+        .add_all(event_size_plugin::EventSizePlugin(
+            config.relay.max_event_size,
+        ))
+        .add_all(whitelist_plugins::PubKeyBlacklist(Arc::clone(
+            &config.relay.blacklist,
+        )))
+        .add_all(whitelist_plugins::KindBlacklist(Arc::clone(
+            &config.relay.disallowed_kinds,
+        )))
+        .add_all(whitelist_plugins::KindWhitelist(Arc::clone(
+            &config.relay.allowed_kinds,
+        )))
+        .add_any(whitelist_plugins::PubKeyWhiteList(Arc::clone(
+            &config.relay.whitelist,
+        )))
+        .add_any(whitelist_plugins::MentionedPubKey(Arc::clone(
+            &config.relay.whitelist,
+        )));
+
+
     let mut relay_builder = RelayBuilder::default()
         .addr(config.net.ip)
         .port(config.net.port)
@@ -48,27 +70,7 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
                 .additional_dbs(config.lmdb.additional_dbs)
                 .build()?,
         )
-        .write_policy(event_size_plugin::EventSizePlugin(
-            config.relay.max_event_size,
-        ))
-        .write_policy(whitelist_plugin::WhitelistPlugin::new(
-            Arc::clone(&config.relay.allowed_kinds),
-            Arc::clone(&config.relay.disallowed_kinds),
-            |event| &event.kind,
-        ))
-        .write_policy(
-            whitelist_plugin::WhitelistPlugin::new(
-                Arc::clone(&config.relay.whitelist),
-                Arc::clone(&config.relay.blacklist),
-                |event| &event.pubkey,
-            )
-            .extra_check(|whitelist, _, event, _| {
-                Box::pin(async move {
-                    let whitelist_lock = whitelist.read();
-                    whitelist_plugin::public_keys(&event.tags).any(|p| whitelist_lock.contains(p))
-                })
-            }),
-        );
+        .write_policy(plugins);
 
     if config.relay.nip42 {
         relay_builder = relay_builder.nip42(RelayBuilderNip42 {

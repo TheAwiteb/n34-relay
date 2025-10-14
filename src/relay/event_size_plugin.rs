@@ -14,21 +14,16 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::net::SocketAddr;
-
 use nostr::{event::Event, util::BoxedFuture};
-use nostr_relay_builder::builder::{PolicyResult, WritePolicy};
+
+use crate::relay::plugins_manager::RelayPlugin;
 
 /// A plugin to check the event size.
 #[derive(Debug)]
 pub struct EventSizePlugin(pub usize);
 
-impl WritePolicy for EventSizePlugin {
-    fn admit_event<'a>(
-        &'a self,
-        event: &'a Event,
-        _: &'a SocketAddr,
-    ) -> BoxedFuture<'a, PolicyResult> {
+impl RelayPlugin for EventSizePlugin {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let tag_sizes: Option<usize> = event.tags.iter().try_fold(0usize, |acc, tag| {
                 acc.checked_add(
@@ -42,13 +37,13 @@ impl WritePolicy for EventSizePlugin {
 
             match total_size {
                 Some(size) if size > self.0 => {
-                    PolicyResult::Reject(format!(
+                    Err(format!(
                         "event size {} is larger than maximum allowed {}",
                         size, self.0
                     ))
                 }
-                Some(_) => PolicyResult::Accept,
-                None => PolicyResult::Reject("the event size calculation overflowed".to_string()),
+                Some(_) => Ok(()),
+                None => Err("the event size calculation overflowed".to_string()),
             }
         })
     }
