@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     errors::{RelayError, RelayResult},
+    ext_traits::{RwlockOption, RwlockVecExt},
     pathes,
     relay_config::env::ConfigFromEnv,
 };
@@ -99,12 +100,16 @@ pub struct RatelimitConfig {
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Nip11Config {
     /// Name of the relay.
+    #[serde(default, skip_serializing_if = "RwlockOption::is_none")]
     pub name:             RwLock<Option<String>>,
     /// Description of the relay.
+    #[serde(default, skip_serializing_if = "RwlockOption::is_none")]
     pub description:      RwLock<Option<String>>,
     /// URL of the relay's banner image.
+    #[serde(default, skip_serializing_if = "RwlockOption::is_none")]
     pub banner:           RwLock<Option<Url>>,
     /// URL of the relay's icon image.
+    #[serde(default, skip_serializing_if = "RwlockOption::is_none")]
     pub icon:             RwLock<Option<Url>>,
     /// Public key of the relay's administrator.
     pub admin:            Option<PublicKey>,
@@ -114,6 +119,9 @@ pub struct Nip11Config {
     pub privacy_policy:   Option<Url>,
     /// URL to the relay's terms of service document.
     pub terms_of_service: Option<Url>,
+    /// Relay limitation
+    #[serde(default)]
+    pub limitation:       Nip11Limitation,
 
     // The following values are defined by the relay and not customizable by the user.
     /// List of NIPs supported by the relay.
@@ -138,6 +146,37 @@ pub struct Nip11Config {
         default = "defaults::nip11::version"
     )]
     pub version:        &'static str,
+}
+
+// TODO: Add `max_limit`, `default_limit`, `max_subid_length`, `max_event_tags`
+// and `max_content_length`
+/// Represents limitations and requirements for a relay as specified in NIP-11.
+#[derive(Default, Debug, Deserialize, Serialize)]
+pub struct Nip11Limitation {
+    /// Indicates if payment is required to use the relay.
+    #[serde(default)]
+    pub payment_required: bool,
+    /// URL where payments can be made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payments_url:     Option<Url>,
+
+    // The following values are defined by the relay and not customizable by the user.
+    /// Maximum allowed size in bytes for incoming JSON messages.
+    #[serde(skip_deserializing, skip_serializing_if = "ser_for_toml", default)]
+    pub max_message_length: usize,
+    /// Maximum number of active subscriptions allowed per websocket connection.
+    #[serde(skip_deserializing, skip_serializing_if = "ser_for_toml", default)]
+    pub max_subscriptions:  usize,
+    /// Minimum Proof of Work difficulty required for new events.
+    #[serde(skip_deserializing, skip_serializing_if = "ser_for_toml", default)]
+    pub min_pow_difficulty: u8,
+    /// Indicates if NIP-42 authentication is required before performing any
+    /// action.
+    #[serde(skip_deserializing, skip_serializing_if = "ser_for_toml", default)]
+    pub auth_required:      bool,
+    /// Indicates if the relay enforces conditions to accept events.
+    #[serde(skip_deserializing, skip_serializing_if = "ser_for_toml", default)]
+    pub restricted_writes:  bool,
 }
 
 /// Core relay-specific configs.
@@ -199,7 +238,7 @@ pub struct RelayConfig {
 impl RelayConfig {
     /// Reload the config from the env and config file
     pub fn reload() -> RelayResult<Self> {
-        Config::builder()
+        let config: RelayConfig = Config::builder()
             .add_source(
                 FileSource::from(pathes::config_file_path())
                     .format(FileFormat::Toml)
@@ -209,7 +248,24 @@ impl RelayConfig {
             .build()
             .unwrap()
             .try_deserialize()
-            .map_err(|err| RelayError::Config(err.to_string()))
+            .map_err(|err| RelayError::Config(err.to_string()))?;
+
+        Ok(config.post())
+    }
+
+    /// Post the config
+    fn post(mut self) -> Self {
+        self.nip11.limitation.max_message_length = self.relay.max_event_size;
+        self.nip11.limitation.max_subscriptions = self.relay.max_connections.unwrap_or(usize::MAX);
+        self.nip11.limitation.min_pow_difficulty = self.relay.min_pow;
+        self.nip11.limitation.auth_required = self.relay.nip42;
+        self.nip11.limitation.restricted_writes = self.relay.min_pow > 0
+            || self.relay.nip42
+            || self.nip11.limitation.payment_required
+            || !self.relay.whitelist.is_empty()
+            || !self.relay.allowed_kinds.is_empty();
+
+        self
     }
 }
 

@@ -49,6 +49,15 @@ pub impl<T: PartialEq> Arc<RwLock<Vec<T>>> {
     }
 }
 
+/// Extension trait for `RwLock` options
+#[easy_ext::ext(RwlockOption)]
+pub impl<T> RwLock<Option<T>> {
+    /// Returns true if the option is none
+    fn is_none(&self) -> bool {
+        self.read().is_none()
+    }
+}
+
 /// Extension trait for header map
 #[easy_ext::ext(HeaderMapExt)]
 pub impl &HeaderMap<HeaderValue> {

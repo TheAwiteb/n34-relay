@@ -21,11 +21,16 @@ use const_format::concatcp;
 use convert_case::{Case, Casing};
 use serde::{Deserialize, Serialize};
 
-use super::{CoreConfig, LmdbConfig, NetworkConfig, RelayConfig};
-use crate::{
-    errors::RelayError,
-    relay_config::{Nip11Config, RatelimitConfig},
+use super::{
+    CoreConfig,
+    LmdbConfig,
+    NetworkConfig,
+    Nip11Config,
+    Nip11Limitation,
+    RatelimitConfig,
+    RelayConfig,
 };
+use crate::errors::RelayError;
 
 /// Prefix used for all environment variables.
 pub const ENV_PREFIX: &str = "N34_RELAY";
@@ -139,6 +144,14 @@ impl ConfigFromEnv<8> for Nip11Config {
     ];
 }
 
+impl ConfigFromEnv<2> for Nip11Limitation {
+    type Err = Infallible;
+
+    const ENV_PREFIX: &str = concatcp!(Nip11Config::ENV_PREFIX, "_LIMITATION");
+    const KEY: &str = "nip11.limitation.";
+    const KEYS: [(&'static str, bool); 2] = [("payment_required", false), ("payments_url", false)];
+}
+
 impl ConfigFromEnv<10> for CoreConfig {
     type Err = Infallible;
 
@@ -173,6 +186,7 @@ impl ConfigFromEnv<0> for RelayConfig {
             .add_source(LmdbConfig::from_env().expect("Infallible"))
             .add_source(RatelimitConfig::from_env().expect("Infallible"))
             .add_source(Nip11Config::from_env().expect("Infallible"))
+            .add_source(Nip11Limitation::from_env().expect("Infallible"))
             .add_source(CoreConfig::from_env().expect("Infallible"))
             .build()
             .map_err(|err| RelayError::Config(err.to_string()))

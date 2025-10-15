@@ -179,6 +179,7 @@ impl Default for super::Nip11Config {
             contact:          Option::None,
             privacy_policy:   Option::None,
             terms_of_service: Option::None,
+            limitation:       super::Nip11Limitation::default(),
 
             supported_nips: supported_nips(),
             software:       software(),
