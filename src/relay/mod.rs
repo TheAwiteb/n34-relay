@@ -23,6 +23,7 @@ use nostr_relay_builder::{
     builder::{RateLimit, RelayBuilderNip42, RelayBuilderNip42Mode},
 };
 
+pub use self::grpc_manager::GrpcError;
 use crate::{
     errors::{RelayError, RelayResult},
     relay_config::RelayConfig,
@@ -30,6 +31,8 @@ use crate::{
 
 /// A plugin to check the event size.
 mod event_size_plugin;
+/// gRPC plugins manager
+mod grpc_manager;
 /// Plugins manager
 mod plugins_manager;
 /// Plugins that manages a whitelist and blacklist
@@ -57,7 +60,6 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
             &config.relay.whitelist,
         )));
 
-
     let mut relay_builder = RelayBuilder::default()
         .addr(config.net.ip)
         .port(config.net.port)
@@ -71,6 +73,15 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
                 .build()?,
         )
         .write_policy(plugins);
+
+    if !config.plugins.grpc.is_empty() {
+        let grpc_plugins =
+            grpc_manager::GrpcPluginsManager::with_services(&config.plugins.grpc).await?;
+
+        relay_builder = relay_builder
+            .write_policy(grpc_plugins.clone())
+            .query_policy(grpc_plugins);
+    }
 
     if config.relay.nip42 {
         relay_builder = relay_builder.nip42(RelayBuilderNip42 {

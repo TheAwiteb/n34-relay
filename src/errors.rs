@@ -18,6 +18,8 @@ use std::path::PathBuf;
 
 use nostr_database::DatabaseError;
 
+use crate::relay::GrpcError;
+
 /// Relay `Result` type
 pub type RelayResult<T> = Result<T, RelayError>;
 
@@ -28,6 +30,8 @@ pub enum RelayError {
     Io(#[from] std::io::Error),
     #[error("Database error: {0}")]
     Database(#[from] DatabaseError),
+    #[error("gRPC initialization error: {0}")]
+    Grpc(#[from] GrpcError),
     #[error("File system Error: path `{0}` {1}")]
     Fs(PathBuf, String),
     #[error("Config error: {0}")]

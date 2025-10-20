@@ -19,6 +19,12 @@ tokio = { version = "1.47.1", features = [
   "rt-multi-thread",
   "signal",
 ] }
+tonic = { version = "0.14.2", features = [
+  "tls-ring",
+  "tls-webpki-roots",
+  "gzip",
+  "deflate",
+] }
 
 axum               = { version = "0.8.6", features = ["http2", "ws"] }
 config             = { version = "0.15.15", default-features = false, features = ["toml"] }
@@ -39,13 +45,18 @@ hyper-util          = "0.1.17"
 nostr-database      = "0.43.0"
 nostr-lmdb          = "0.43.0"
 nostr-relay-builder = "0.43.0"
+prost               = "0.14.1"
 serde_json          = "1.0.145"
 serde_with          = "3.15.0"
 sha1                = "0.10.6"
 sha2                = "0.10.9"
 thiserror           = "2.0.16"
 toml                = "0.9.5"
+tonic-prost         = "0.14.2"
 tracing             = "0.1.41"
+
+[build-dependencies]
+tonic-prost-build = "0.14.2"
 
 [profile.release]
 lto       = "fat"

@@ -179,6 +179,18 @@ pub struct Nip11Limitation {
     pub restricted_writes:  bool,
 }
 
+#[derive(Default, Debug, Deserialize, Serialize)]
+pub struct PluginsConfig {
+    /// gRPC plugins services
+    #[serde(
+        serialize_with = "parsers::uris_ser",
+        deserialize_with = "parsers::uris_de",
+        skip_serializing_if = "Vec::is_empty",
+        default
+    )]
+    pub grpc: Vec<hyper::Uri>,
+}
+
 /// Core relay-specific configs.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct CoreConfig {
@@ -230,6 +242,9 @@ pub struct RelayConfig {
     /// Relay's NIP-11 metadata
     #[serde(default)]
     pub nip11:     Nip11Config,
+    /// Relay's plugins
+    #[serde(default)]
+    pub plugins:   PluginsConfig,
     /// Core relay-specific configs.
     #[serde(default, flatten)]
     pub relay:     CoreConfig,

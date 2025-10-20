@@ -30,7 +30,7 @@ use super::{
     RatelimitConfig,
     RelayConfig,
 };
-use crate::errors::RelayError;
+use crate::{errors::RelayError, relay_config::PluginsConfig};
 
 /// Prefix used for all environment variables.
 pub const ENV_PREFIX: &str = "N34_RELAY";
@@ -150,6 +150,14 @@ impl ConfigFromEnv<2> for Nip11Limitation {
     const ENV_PREFIX: &str = concatcp!(Nip11Config::ENV_PREFIX, "_LIMITATION");
     const KEY: &str = "nip11.limitation.";
     const KEYS: [(&'static str, bool); 2] = [("payment_required", false), ("payments_url", false)];
+}
+
+impl ConfigFromEnv<1> for PluginsConfig {
+    type Err = Infallible;
+
+    const ENV_PREFIX: &str = concatcp!(ENV_PREFIX, "_PLUGINS");
+    const KEY: &str = "plugins.";
+    const KEYS: [(&'static str, bool); 1] = [("grpc", true)];
 }
 
 impl ConfigFromEnv<10> for CoreConfig {
