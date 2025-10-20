@@ -26,6 +26,7 @@
             git-cliff
             just
             nushell
+            protobuf
             taplo
           ];
 
@@ -51,6 +52,8 @@
             version = manifest.version;
             cargoLock.lockFile = ./Cargo.lock;
             src = lib.cleanSource ./.;
+
+            nativeBuildInputs = [ protobuf ];
 
             meta = {
               inherit (manifest) description homepage;
