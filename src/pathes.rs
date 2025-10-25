@@ -49,3 +49,8 @@ pub fn logs_file_path() -> PathBuf {
 pub fn homepage_file_path() -> PathBuf {
     base_dir_path().join("homepage.html")
 }
+
+/// Path to rhai plugins directory
+pub fn rhai_plugins_dir() -> PathBuf {
+    base_dir_path().join("rhai-plugins")
+}

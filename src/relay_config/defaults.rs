@@ -79,6 +79,15 @@ pub mod ratelimit {
     }
 }
 
+/// `RhaiPluginsConfig`
+pub mod rhai {
+    use std::num::NonZeroU8;
+
+    pub const fn workers() -> NonZeroU8 {
+        unsafe { NonZeroU8::new_unchecked(3) }
+    }
+}
+
 /// `Nip11Config` defaults
 pub mod nip11 {
     use either::Either;
@@ -162,6 +171,17 @@ impl Default for super::RatelimitConfig {
         Self {
             max_queries:       max_queries(),
             events_per_minute: events_per_minute(),
+        }
+    }
+}
+
+impl Default for super::RhaiPluginsConfig {
+    fn default() -> Self {
+        use self::rhai::*;
+
+        Self {
+            workers: workers(),
+            plugins: Vec::new(),
         }
     }
 }

@@ -17,6 +17,7 @@
 use std::{
     fs,
     net::IpAddr,
+    num::NonZeroU8,
     path::PathBuf,
     sync::{
         Arc,
@@ -179,6 +180,16 @@ pub struct Nip11Limitation {
     pub restricted_writes:  bool,
 }
 
+#[derive(Debug, Deserialize, Serialize)]
+pub struct RhaiPluginsConfig {
+    /// Rhai engine workers. Defaults 3
+    #[serde(default = "defaults::rhai::workers")]
+    pub workers: NonZeroU8,
+    /// Rhai plugins
+    #[serde(default)]
+    pub plugins: Vec<String>,
+}
+
 #[derive(Default, Debug, Deserialize, Serialize)]
 pub struct PluginsConfig {
     /// gRPC plugins services
@@ -189,6 +200,8 @@ pub struct PluginsConfig {
         default
     )]
     pub grpc: Vec<hyper::Uri>,
+    /// Rhai plugins
+    pub rhai: RhaiPluginsConfig,
 }
 
 /// Core relay-specific configs.

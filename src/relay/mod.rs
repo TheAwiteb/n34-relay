@@ -23,7 +23,7 @@ use nostr_relay_builder::{
     builder::{RateLimit, RelayBuilderNip42, RelayBuilderNip42Mode},
 };
 
-pub use self::grpc_manager::GrpcError;
+pub use self::{grpc_manager::GrpcError, rhai_manager::RhaiPluginsError};
 use crate::{
     errors::{RelayError, RelayResult},
     relay_config::RelayConfig,
@@ -35,6 +35,8 @@ mod event_size_plugin;
 mod grpc_manager;
 /// Plugins manager
 mod plugins_manager;
+/// Rhai plugins manager
+mod rhai_manager;
 /// Plugins that manages a whitelist and blacklist
 mod whitelist_plugins;
 
@@ -81,6 +83,20 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
         relay_builder = relay_builder
             .write_policy(grpc_plugins.clone())
             .query_policy(grpc_plugins);
+    }
+
+    if !config.plugins.rhai.plugins.is_empty() {
+        let (worker_tx, worker_rx) = flume::bounded(1024);
+        let runner = Arc::new(rhai_manager::RhaiPluginsRunner::new(config)?);
+        let caller = rhai_manager::PluginCaller(worker_tx);
+
+        for _ in 0..config.plugins.rhai.workers.get() {
+            rhai_manager::RhaiWorker::create(worker_rx.clone(), Arc::clone(&runner));
+        }
+
+        relay_builder = relay_builder
+            .write_policy(caller.clone())
+            .query_policy(caller)
     }
 
     if config.relay.nip42 {

@@ -14,6 +14,12 @@ rust-version = "1.88.0"
 # homepage      = "https://relay.n34.dev"
 
 [dependencies]
+rhai = { version = "1.23.4", features = [
+  "no_position",
+  "sync",
+  "serde",
+  "decimal",
+] }
 tokio = { version = "1.47.1", features = [
   "macros",
   "rt-multi-thread",
@@ -40,6 +46,7 @@ const_format        = "0.2.34"
 convert_case        = "0.8.0"
 easy-ext            = "1.0.2"
 either              = "1.15.0"
+flume               = "0.11.1"
 hyper               = "1.7.0"
 hyper-util          = "0.1.17"
 nostr-database      = "0.43.0"
