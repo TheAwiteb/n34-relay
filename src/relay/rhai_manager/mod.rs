@@ -22,6 +22,7 @@ pub use self::rhai_caller::*;
 pub use self::rhai_errors::*;
 pub use self::rhai_runner::*;
 pub use self::rhai_worker::*;
+use crate::relay_config::RelayConfig;
 
 /// Rhai function caller
 mod rhai_caller;
@@ -125,4 +126,26 @@ impl RhaiPlugins {
             any_query: do_fm(|p| p.plugin_type.is_query() && !p.is_all),
         }
     }
+}
+
+/// Setup the rhai plugins in the relay
+pub async fn setup_relay(
+    config: &RelayConfig,
+    relay_builder: nostr_relay_builder::RelayBuilder,
+) -> RhaiPluginsResult<nostr_relay_builder::RelayBuilder> {
+    if config.plugins.rhai.plugins.is_empty() {
+        return Ok(relay_builder);
+    }
+
+    let (worker_tx, worker_rx) = flume::bounded(1024);
+    let runner = Arc::new(RhaiPluginsRunner::new(config)?);
+    let caller = PluginCaller(worker_tx);
+
+    for _ in 0..config.plugins.rhai.workers.get() {
+        RhaiWorker::create(worker_rx.clone(), Arc::clone(&runner));
+    }
+
+    Ok(relay_builder
+        .write_policy(caller.clone())
+        .query_policy(caller))
 }

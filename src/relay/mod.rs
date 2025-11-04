@@ -76,28 +76,8 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
         )
         .write_policy(plugins);
 
-    if !config.plugins.grpc.is_empty() {
-        let grpc_plugins =
-            grpc_manager::GrpcPluginsManager::with_services(&config.plugins.grpc).await?;
-
-        relay_builder = relay_builder
-            .write_policy(grpc_plugins.clone())
-            .query_policy(grpc_plugins);
-    }
-
-    if !config.plugins.rhai.plugins.is_empty() {
-        let (worker_tx, worker_rx) = flume::bounded(1024);
-        let runner = Arc::new(rhai_manager::RhaiPluginsRunner::new(config)?);
-        let caller = rhai_manager::PluginCaller(worker_tx);
-
-        for _ in 0..config.plugins.rhai.workers.get() {
-            rhai_manager::RhaiWorker::create(worker_rx.clone(), Arc::clone(&runner));
-        }
-
-        relay_builder = relay_builder
-            .write_policy(caller.clone())
-            .query_policy(caller)
-    }
+    relay_builder = grpc_manager::setup_relay(config, relay_builder).await?;
+    relay_builder = rhai_manager::setup_relay(config, relay_builder).await?;
 
     if config.relay.nip42 {
         relay_builder = relay_builder.nip42(RelayBuilderNip42 {

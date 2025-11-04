@@ -31,6 +31,7 @@ use self::plugins_api::{
     plugin_response::PluginResponseBody,
     plugins_service_client::PluginsServiceClient,
 };
+use crate::relay_config::RelayConfig;
 
 mod plugins_api {
     tonic::include_proto!("plugins");
@@ -392,4 +393,20 @@ fn map_set<T, R>(option_set: Option<BTreeSet<T>>, map_fn: impl FnMut(T) -> R) ->
     option_set
         .map(|set| set.into_iter().map(map_fn).collect())
         .unwrap_or_default()
+}
+
+/// Setup the gRPC plugins in the relay
+pub async fn setup_relay(
+    config: &RelayConfig,
+    relay_builder: nostr_relay_builder::RelayBuilder,
+) -> GrpcResult<nostr_relay_builder::RelayBuilder> {
+    if config.plugins.grpc.is_empty() {
+        return Ok(relay_builder);
+    }
+
+    let grpc_plugins = GrpcPluginsManager::with_services(&config.plugins.grpc).await?;
+
+    Ok(relay_builder
+        .write_policy(grpc_plugins.clone())
+        .query_policy(grpc_plugins))
 }
