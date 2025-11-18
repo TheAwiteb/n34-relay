@@ -30,7 +30,10 @@ use super::{
     RatelimitConfig,
     RelayConfig,
 };
-use crate::{errors::RelayError, relay_config::PluginsConfig};
+use crate::{
+    errors::RelayError,
+    relay_config::{PluginsConfig, RhaiPluginsConfig},
+};
 
 /// Prefix used for all environment variables.
 pub const ENV_PREFIX: &str = "N34_RELAY";
@@ -152,6 +155,14 @@ impl ConfigFromEnv<2> for Nip11Limitation {
     const KEYS: [(&'static str, bool); 2] = [("payment_required", false), ("payments_url", false)];
 }
 
+impl ConfigFromEnv<2> for RhaiPluginsConfig {
+    type Err = Infallible;
+
+    const ENV_PREFIX: &str = concatcp!(ENV_PREFIX, "_RHAI");
+    const KEY: &str = "plugins.rhai.";
+    const KEYS: [(&'static str, bool); 2] = [("workers", false), ("plugins", true)];
+}
+
 impl ConfigFromEnv<1> for PluginsConfig {
     type Err = Infallible;
 
@@ -195,6 +206,8 @@ impl ConfigFromEnv<0> for RelayConfig {
             .add_source(RatelimitConfig::from_env().expect("Infallible"))
             .add_source(Nip11Config::from_env().expect("Infallible"))
             .add_source(Nip11Limitation::from_env().expect("Infallible"))
+            .add_source(RhaiPluginsConfig::from_env().expect("Infallible"))
+            .add_source(PluginsConfig::from_env().expect("Infallible"))
             .add_source(CoreConfig::from_env().expect("Infallible"))
             .build()
             .map_err(|err| RelayError::Config(err.to_string()))
