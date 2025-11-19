@@ -16,6 +16,7 @@
 
 use std::{net::SocketAddr, process::ExitCode, sync::Arc};
 
+use axum::Extension;
 use tokio::signal;
 use tower_http::trace::{DefaultMakeSpan, TraceLayer};
 use tracing::level_filters::LevelFilter;
@@ -111,7 +112,7 @@ async fn try_main() -> RelayResult<()> {
             TraceLayer::new_for_http()
                 .make_span_with(DefaultMakeSpan::default().include_headers(true)),
         )
-        .with_state(Arc::new(RouterState::new(config, n34_relay)));
+        .layer(Extension(Arc::new(RouterState::new(config, n34_relay))));
 
     axum::serve(
         tokio::net::TcpListener::bind(addr).await?,

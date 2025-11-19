@@ -20,7 +20,8 @@ use std::{
 };
 
 use axum::{
-    extract::{ConnectInfo, FromRequest, Request, State},
+    Extension,
+    extract::{ConnectInfo, FromRequest, Request},
     response::{Html, IntoResponse, Response},
 };
 
@@ -43,7 +44,7 @@ static HOME_PAGE_CONTENT: OnceLock<String> = OnceLock::new();
 /// routing them to the landing page, management API, or upgrading to a
 /// WebSocket connection for the relay.
 pub async fn main_handler(
-    State(state): State<Arc<RouterState>>,
+    Extension(state): Extension<Arc<RouterState>>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     req: Request,
 ) -> Response {
