@@ -14,6 +14,9 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
+use std::path::PathBuf;
+
+use nostr::{key::PublicKey, nips::nip19::ToBech32};
 use nostr_relay_builder::LocalRelay;
 
 use crate::relay_config::RelayConfig;
@@ -30,5 +33,21 @@ impl RouterState {
     /// Creates a new router state.
     pub fn new(config: RelayConfig, relay: LocalRelay) -> Self {
         Self { config, relay }
+    }
+
+    /// Returns the repo path if it's exists
+    pub fn repo_path(&self, npub: &PublicKey, repo_name: &str) -> Option<PathBuf> {
+        if !repo_name.ends_with(".git") {
+            return None;
+        }
+
+        let path = self
+            .config
+            .grasp
+            .repos_path
+            .join(npub.to_bech32().expect("Infallible"))
+            .join(repo_name);
+
+        path.exists().then_some(path)
     }
 }

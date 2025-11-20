@@ -32,7 +32,7 @@ use super::{
 };
 use crate::{
     errors::RelayError,
-    relay_config::{PluginsConfig, RhaiPluginsConfig},
+    relay_config::{GraspConfig, PluginsConfig, RhaiPluginsConfig},
 };
 
 /// Prefix used for all environment variables.
@@ -171,6 +171,19 @@ impl ConfigFromEnv<1> for PluginsConfig {
     const KEYS: [(&'static str, bool); 1] = [("grpc", true)];
 }
 
+impl ConfigFromEnv<4> for GraspConfig {
+    type Err = Infallible;
+
+    const ENV_PREFIX: &str = concatcp!(ENV_PREFIX, "_GRASP");
+    const KEY: &str = "grasp.";
+    const KEYS: [(&'static str, bool); 4] = [
+        ("enable", false),
+        ("git_path", false),
+        ("max_reqs", false),
+        ("req_timeout", false),
+    ];
+}
+
 impl ConfigFromEnv<10> for CoreConfig {
     type Err = Infallible;
 
@@ -208,6 +221,7 @@ impl ConfigFromEnv<0> for RelayConfig {
             .add_source(Nip11Limitation::from_env().expect("Infallible"))
             .add_source(RhaiPluginsConfig::from_env().expect("Infallible"))
             .add_source(PluginsConfig::from_env().expect("Infallible"))
+            .add_source(GraspConfig::from_env().expect("Infallible"))
             .add_source(CoreConfig::from_env().expect("Infallible"))
             .build()
             .map_err(|err| RelayError::Config(err.to_string()))

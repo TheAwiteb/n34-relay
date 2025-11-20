@@ -18,7 +18,10 @@ use std::{net::SocketAddr, process::ExitCode, sync::Arc};
 
 use axum::Extension;
 use tokio::signal;
-use tower_http::trace::{DefaultMakeSpan, TraceLayer};
+use tower_http::{
+    decompression::RequestDecompressionLayer,
+    trace::{DefaultMakeSpan, TraceLayer},
+};
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::{EnvFilter, Layer, layer::SubscriberExt};
 
@@ -28,6 +31,8 @@ mod endpoints;
 mod errors;
 /// Extension traits
 mod ext_traits;
+/// GRASP git server
+mod git_server;
 /// Relay pathes.
 mod pathes;
 /// Raw axum websocket
@@ -103,15 +108,22 @@ async fn try_main() -> RelayResult<()> {
     let n34_relay = relay::build_relay(&config).await?;
     let addr = SocketAddr::new(config.net.ip, config.net.port);
 
-    tracing::info!("Relay is running at `{}`", n34_relay.url());
     tracing::debug!("Running relay with configuration: {config:#?}");
+    tracing::info!("Relay is running at `{}`", n34_relay.url());
 
-    let app = axum::Router::new()
-        .route("/", axum::routing::any(endpoints::main_handler))
+    let mut app = axum::Router::new().route("/", axum::routing::any(endpoints::main_handler));
+
+    if config.grasp.enable {
+        tracing::info!("Git server is running`");
+        app = app.merge(git_server::router(&config));
+    }
+
+    app = app
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(DefaultMakeSpan::default().include_headers(true)),
         )
+        .layer(RequestDecompressionLayer::new())
         .layer(Extension(Arc::new(RouterState::new(config, n34_relay))));
 
     axum::serve(

@@ -15,9 +15,10 @@
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
 use std::{
+    borrow::Cow,
     fs,
     net::IpAddr,
-    num::NonZeroU8,
+    num::{NonZeroU8, NonZeroU64, NonZeroUsize},
     path::PathBuf,
     sync::{
         Arc,
@@ -204,6 +205,29 @@ pub struct PluginsConfig {
     pub rhai: RhaiPluginsConfig,
 }
 
+/// Configuration settings for GRASP, including Git-related options.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct GraspConfig {
+    /// Determines if GRASP is enabled or disabled.
+    #[serde(default = "defaults::grasp::enable")]
+    pub enable:      bool,
+    /// Specifies the path to the Git executable. Defaults to 'git'.
+    #[serde(default = "defaults::grasp::git_path")]
+    pub git_path:    Cow<'static, str>,
+    /// The maximum number of requests a Git server can handle simultaneously.
+    /// Default, no limit.
+    #[serde(default)]
+    pub max_reqs:    Option<NonZeroUsize>,
+    /// A timeout for git Git server requests in seconds. If the request
+    /// exceeded the timeout it will aborted.
+    #[serde(default)]
+    pub req_timeout: Option<NonZeroU64>,
+
+    /// Repositories path
+    #[serde(skip, default = "pathes::grasp_repos")]
+    pub repos_path: PathBuf,
+}
+
 /// Core relay-specific configs.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct CoreConfig {
@@ -258,6 +282,8 @@ pub struct RelayConfig {
     /// Relay's plugins
     #[serde(default)]
     pub plugins:   PluginsConfig,
+    #[serde(default)]
+    pub grasp:     GraspConfig,
     /// Core relay-specific configs.
     #[serde(default, flatten)]
     pub relay:     CoreConfig,

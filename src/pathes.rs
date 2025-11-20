@@ -54,3 +54,8 @@ pub fn homepage_file_path() -> PathBuf {
 pub fn rhai_plugins_dir() -> PathBuf {
     base_dir_path().join("rhai-plugins")
 }
+
+/// Path to GRASP repositories
+pub fn grasp_repos() -> PathBuf {
+    base_dir_path().join("repos")
+}

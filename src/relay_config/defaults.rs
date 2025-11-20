@@ -88,6 +88,18 @@ pub mod rhai {
     }
 }
 
+pub mod grasp {
+    use std::borrow::Cow;
+
+    pub const fn enable() -> bool {
+        true
+    }
+
+    pub const fn git_path() -> Cow<'static, str> {
+        Cow::Borrowed("git")
+    }
+}
+
 /// `Nip11Config` defaults
 pub mod nip11 {
     use either::Either;
@@ -182,6 +194,20 @@ impl Default for super::RhaiPluginsConfig {
         Self {
             workers: workers(),
             plugins: Vec::new(),
+        }
+    }
+}
+
+impl Default for super::GraspConfig {
+    fn default() -> Self {
+        use self::grasp::*;
+
+        Self {
+            enable:      true,
+            git_path:    git_path(),
+            max_reqs:    None,
+            req_timeout: None,
+            repos_path:  pathes::grasp_repos(),
         }
     }
 }
