@@ -24,12 +24,23 @@ tokio = { version = "1.47.1", features = [
   "macros",
   "rt-multi-thread",
   "signal",
+  "fs",
+  "process",
 ] }
 tonic = { version = "0.14.2", features = [
   "tls-ring",
   "tls-webpki-roots",
   "gzip",
   "deflate",
+] }
+tower-http = { version = "0.6.6", features = [
+  "cors",
+  "decompression-br",
+  "decompression-deflate",
+  "decompression-gzip",
+  "decompression-zstd",
+  "trace",
+  "timeout",
 ] }
 
 axum               = { version = "0.8.6", features = ["http2", "ws"] }
@@ -38,10 +49,12 @@ nostr              = { version = "0.43.1", default-features = false, features = 
 parking_lot        = { version = "0.12.5", features = ["serde"] }
 serde              = { version = "1.0.219", features = ["rc"] }
 strum              = { version = "0.27.2", features = ["derive"] }
-tower-http         = { version = "0.6.6", features = ["trace"] }
+tokio-util         = { version = "0.7.17", features = ["io"] }
+tower              = { version = "0.5.2", features = ["limit"] }
 tracing-subscriber = { version = "0.3.20", features = ["env-filter"] }
 
 base64              = "0.22.1"
+chrono              = "0.4.42"
 const_format        = "0.2.34"
 convert_case        = "0.8.0"
 easy-ext            = "1.0.2"
