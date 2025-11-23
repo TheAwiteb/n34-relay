@@ -42,7 +42,7 @@ mod whitelist_plugins;
 
 /// Build a relay from the config
 pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
-    let plugins = plugins_manager::PluginsManager::default()
+    let plugins = plugins_manager::PluginsManagerBuilder::default()
         .add_all(event_size_plugin::EventSizePlugin(
             config.relay.max_event_size,
         ))
@@ -60,7 +60,8 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
         )))
         .add_any(whitelist_plugins::MentionedPubKey(Arc::clone(
             &config.relay.whitelist,
-        )));
+        )))
+        .build();
 
     let mut relay_builder = RelayBuilder::default()
         .addr(config.net.ip)
@@ -74,7 +75,8 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
                 .additional_dbs(config.lmdb.additional_dbs)
                 .build()?,
         )
-        .write_policy(plugins);
+        .write_policy(plugins.clone())
+        .query_policy(plugins);
 
     relay_builder = grpc_manager::setup_relay(config, relay_builder).await?;
     relay_builder = rhai_manager::setup_relay(config, relay_builder).await?;

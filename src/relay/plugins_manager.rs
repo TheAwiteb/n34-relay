@@ -14,10 +14,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::{fmt, net::SocketAddr};
+use std::{fmt, net::SocketAddr, sync::Arc};
 
-use nostr::{event::Event, util::BoxedFuture};
-use nostr_relay_builder::builder::{PolicyResult, WritePolicy};
+use nostr::{event::Event, filter::Filter, util::BoxedFuture};
+use nostr_relay_builder::builder::{PolicyResult, QueryPolicy, WritePolicy};
 
 /// Manages plugins that validate events and queries.
 ///
@@ -29,8 +29,17 @@ use nostr_relay_builder::builder::{PolicyResult, WritePolicy};
 /// - Blacklists (keys, kinds, sizes) would be `all` plugins
 /// - Whitelists could be either, with `any` allowing alternatives (like
 ///   whitelisted mentions)
-#[derive(Default)]
+#[derive(Clone)]
 pub struct PluginsManager {
+    /// Plugins where any one can accept the event/query
+    any_plugins: Arc<Vec<Box<dyn RelayPlugin>>>,
+    /// Plugins where all must accept the event/query
+    all_plugins: Arc<Vec<Box<dyn RelayPlugin>>>,
+}
+
+/// Builder of [PluginsManager]
+#[derive(Default)]
+pub struct PluginsManagerBuilder {
     /// Plugins where any one can accept the event/query
     any_plugins: Vec<Box<dyn RelayPlugin>>,
     /// Plugins where all must accept the event/query
@@ -39,26 +48,18 @@ pub struct PluginsManager {
 
 /// Plugin interface for validating relay events and queries
 pub trait RelayPlugin: Send + Sync {
-    /// Returns true if this plugin validates events (false for queries)
-    fn is_write(&self) -> bool {
-        true
-    }
-
     /// Checks whether to accept an event
     fn check_event<'a>(&'a self, _event: &'a Event) -> BoxedFuture<'a, Result<(), String>> {
         Box::pin(async { Ok(()) })
     }
 
-    // /// Checks whether to accept a query
-    // fn check_query<'a>(
-    //     &'a self,
-    //     query: &'a nostr::filter::Filter,
-    // ) -> BoxedFuture<'a, Result<(), String>> {
-    //     Box::pin(async { Ok(()) })
-    // }
+    /// Checks whether to accept a query
+    fn check_query<'a>(&'a self, _query: &'a Filter) -> BoxedFuture<'a, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
 }
 
-impl PluginsManager {
+impl PluginsManagerBuilder {
     /// Adds an `any` plugin.
     ///
     /// executing after `all` plugins in order.
@@ -80,6 +81,14 @@ impl PluginsManager {
         self.all_plugins.push(Box::new(plugin));
         self
     }
+
+    /// Build the plugins manager
+    pub fn build(self) -> PluginsManager {
+        PluginsManager {
+            any_plugins: Arc::new(self.any_plugins),
+            all_plugins: Arc::new(self.all_plugins),
+        }
+    }
 }
 
 impl WritePolicy for PluginsManager {
@@ -89,7 +98,7 @@ impl WritePolicy for PluginsManager {
         _: &'a SocketAddr,
     ) -> BoxedFuture<'a, PolicyResult> {
         Box::pin(async {
-            for plugin in self.all_plugins.iter().filter(|p| p.is_write()) {
+            for plugin in self.all_plugins.as_ref() {
                 if let Err(reject_msg) = plugin.check_event(event).await {
                     return PolicyResult::Reject(reject_msg);
                 }
@@ -100,8 +109,42 @@ impl WritePolicy for PluginsManager {
             }
 
             let mut reject_msg = None;
-            for plugin in self.any_plugins.iter().filter(|p| p.is_write()) {
+            for plugin in self.any_plugins.as_ref() {
                 match plugin.check_event(event).await {
+                    Ok(_) => return PolicyResult::Accept,
+                    Err(msg) if reject_msg.is_none() => reject_msg = Some(msg),
+                    // For subsequent rejections, we don't need to store the message
+                    _ => {}
+                }
+            }
+
+            PolicyResult::Reject(reject_msg.expect(
+                "Expected at least one rejection message since no plugin accepted the event",
+            ))
+        })
+    }
+}
+
+impl QueryPolicy for PluginsManager {
+    fn admit_query<'a>(
+        &'a self,
+        query: &'a Filter,
+        _: &'a SocketAddr,
+    ) -> BoxedFuture<'a, PolicyResult> {
+        Box::pin(async {
+            for plugin in self.all_plugins.as_ref() {
+                if let Err(reject_msg) = plugin.check_query(query).await {
+                    return PolicyResult::Reject(reject_msg);
+                }
+            }
+
+            if self.any_plugins.is_empty() {
+                return PolicyResult::Accept;
+            }
+
+            let mut reject_msg = None;
+            for plugin in self.any_plugins.as_ref() {
+                match plugin.check_query(query).await {
                     Ok(_) => return PolicyResult::Accept,
                     Err(msg) if reject_msg.is_none() => reject_msg = Some(msg),
                     // For subsequent rejections, we don't need to store the message
