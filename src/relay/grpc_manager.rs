@@ -31,7 +31,7 @@ use self::plugins_api::{
     plugin_response::PluginResponseBody,
     plugins_service_client::PluginsServiceClient,
 };
-use crate::relay_config::RelayConfig;
+use crate::{relay::plugins_manager::PluginsManagerTrait, relay_config::RelayConfig};
 
 mod plugins_api {
     tonic::include_proto!("plugins");
@@ -156,6 +156,26 @@ impl GrpcPluginsManager {
             services: Arc::new(manager_services),
         })
     }
+
+    /// Gets the manager if gRPC plugins are configured, otherwise returns None.
+    /// Logs an error if initialization fails.
+    pub async fn maybe_manager(config: &RelayConfig) -> Option<Self> {
+        if config.plugins.grpc.is_empty() {
+            tracing::info!("gRPC plugins list is empty, skipping connection");
+            return None;
+        }
+
+        match GrpcPluginsManager::with_services(&config.plugins.grpc).await {
+            Ok(manager) => {
+                tracing::info!("Successfully initialized gRPC plugins manager");
+                Some(manager)
+            }
+            Err(err) => {
+                tracing::error!("Failed to initialize gRPC plugins. Error: {}", err);
+                None
+            }
+        }
+    }
 }
 
 impl GrpcPlugin {
@@ -220,7 +240,7 @@ impl GrpcPluginService {
         }
 
         // If there are no `any_plugins`, the `body` is accepted.
-        if self.any_write_plugins.is_empty() {
+        if any_plugins.is_empty() {
             return Ok(());
         }
 
@@ -333,6 +353,8 @@ impl QueryPolicy for GrpcPluginsManager {
     }
 }
 
+impl PluginsManagerTrait for GrpcPluginsManager {}
+
 /// Make a new write plugin request
 fn write_plugin_request(plugin_name: &str, event: &Event) -> PluginRequest {
     let tags = event
@@ -393,20 +415,4 @@ fn map_set<T, R>(option_set: Option<BTreeSet<T>>, map_fn: impl FnMut(T) -> R) ->
     option_set
         .map(|set| set.into_iter().map(map_fn).collect())
         .unwrap_or_default()
-}
-
-/// Setup the gRPC plugins in the relay
-pub async fn setup_relay(
-    config: &RelayConfig,
-    relay_builder: nostr_relay_builder::RelayBuilder,
-) -> GrpcResult<nostr_relay_builder::RelayBuilder> {
-    if config.plugins.grpc.is_empty() {
-        return Ok(relay_builder);
-    }
-
-    let grpc_plugins = GrpcPluginsManager::with_services(&config.plugins.grpc).await?;
-
-    Ok(relay_builder
-        .write_policy(grpc_plugins.clone())
-        .query_policy(grpc_plugins))
 }

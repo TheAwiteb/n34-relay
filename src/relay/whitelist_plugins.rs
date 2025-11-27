@@ -62,61 +62,61 @@ pub struct KindBlacklist(
 );
 
 impl RelayPlugin for PubKeyBlacklist {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Result<(), String>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
         Box::pin(async {
             if self.0.contains(&event.pubkey) {
-                return Err("this public key is blacklisted".to_owned());
+                return Some(Err("this public key is blacklisted".to_owned()));
             }
-            Ok(())
+            Some(Ok(()))
         })
     }
 }
 
 impl RelayPlugin for PubKeyWhiteList {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Result<(), String>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
         Box::pin(async {
             if self.0.is_empty() || self.0.contains(&event.pubkey) {
-                return Ok(());
+                return Some(Ok(()));
             }
-            Err("this public key is not whitelisted".to_owned())
+            Some(Err("this public key is not whitelisted".to_owned()))
         })
     }
 }
 
 impl RelayPlugin for MentionedPubKey {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Result<(), String>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
         Box::pin(async {
             let whitelist_lock = self.0.read();
 
             if whitelist_lock.is_empty()
                 || public_keys(&event.tags).any(|p| whitelist_lock.contains(p))
             {
-                return Ok(());
+                return Some(Ok(()));
             }
 
-            Err("this public key is not whitelisted".to_owned())
+            Some(Err("this public key is not whitelisted".to_owned()))
         })
     }
 }
 
 impl RelayPlugin for KindWhitelist {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Result<(), String>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
         Box::pin(async {
             if self.0.is_empty() || self.0.contains(&event.kind) {
-                return Ok(());
+                return Some(Ok(()));
             }
-            Err("not allowed event kind".to_owned())
+            Some(Err("not allowed event kind".to_owned()))
         })
     }
 }
 
 impl RelayPlugin for KindBlacklist {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Result<(), String>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
         Box::pin(async {
             if !self.0.contains(&event.kind) {
-                return Ok(());
+                return Some(Ok(()));
             }
-            Err("event kind is blocked".to_owned())
+            Some(Err("event kind is blocked".to_owned()))
         })
     }
 }

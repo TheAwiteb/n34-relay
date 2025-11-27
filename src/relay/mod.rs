@@ -61,6 +61,8 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
         .add_any(whitelist_plugins::MentionedPubKey(Arc::clone(
             &config.relay.whitelist,
         )))
+        .add_plugins_manager(grpc_manager::GrpcPluginsManager::maybe_manager(config).await)
+        .add_plugins_manager(rhai_manager::maybe_manager(config).await)
         .build();
 
     let mut relay_builder = RelayBuilder::default()
@@ -77,9 +79,6 @@ pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
         )
         .write_policy(plugins.clone())
         .query_policy(plugins);
-
-    relay_builder = grpc_manager::setup_relay(config, relay_builder).await?;
-    relay_builder = rhai_manager::setup_relay(config, relay_builder).await?;
 
     if config.relay.nip42 {
         relay_builder = relay_builder.nip42(RelayBuilderNip42 {

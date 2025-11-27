@@ -23,7 +23,7 @@ use crate::relay::plugins_manager::RelayPlugin;
 pub struct EventSizePlugin(pub usize);
 
 impl RelayPlugin for EventSizePlugin {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Result<(), String>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
         Box::pin(async move {
             let tag_sizes: Option<usize> = event.tags.iter().try_fold(0usize, |acc, tag| {
                 acc.checked_add(
@@ -37,13 +37,13 @@ impl RelayPlugin for EventSizePlugin {
 
             match total_size {
                 Some(size) if size > self.0 => {
-                    Err(format!(
+                    Some(Err(format!(
                         "event size {} is larger than maximum allowed {}",
                         size, self.0
-                    ))
+                    )))
                 }
-                Some(_) => Ok(()),
-                None => Err("the event size calculation overflowed".to_string()),
+                Some(_) => Some(Ok(())),
+                None => Some(Err("the event size calculation overflowed".to_string())),
             }
         })
     }

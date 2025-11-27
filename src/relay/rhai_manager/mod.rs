@@ -128,24 +128,28 @@ impl RhaiPlugins {
     }
 }
 
-/// Setup the rhai plugins in the relay
-pub async fn setup_relay(
-    config: &RelayConfig,
-    relay_builder: nostr_relay_builder::RelayBuilder,
-) -> RhaiPluginsResult<nostr_relay_builder::RelayBuilder> {
+/// Gets the manager if Rhai plugins are configured, otherwise returns None.
+/// Logs an error if initialization fails.
+pub async fn maybe_manager(config: &RelayConfig) -> Option<PluginCaller> {
     if config.plugins.rhai.plugins.is_empty() {
-        return Ok(relay_builder);
+        tracing::info!("There is no rhai plugins, skipping initialization");
+        return None;
     }
 
+    let runner = match RhaiPluginsRunner::new(config) {
+        Ok(runner) => Arc::new(runner),
+        Err(err) => {
+            tracing::error!("Failed to initialize the Rhai plugins runner: {err}");
+            return None;
+        }
+    };
+
     let (worker_tx, worker_rx) = flume::bounded(1024);
-    let runner = Arc::new(RhaiPluginsRunner::new(config)?);
     let caller = PluginCaller(worker_tx);
 
     for _ in 0..config.plugins.rhai.workers.get() {
         RhaiWorker::create(worker_rx.clone(), Arc::clone(&runner));
     }
 
-    Ok(relay_builder
-        .write_policy(caller.clone())
-        .query_policy(caller))
+    Some(caller)
 }

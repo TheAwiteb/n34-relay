@@ -19,6 +19,8 @@ use nostr::{event::Event, filter::Filter, util::BoxedFuture};
 use nostr_relay_builder::builder::{PolicyResult, QueryPolicy, WritePolicy};
 use tokio::sync::oneshot;
 
+use crate::relay::plugins_manager::PluginsManagerTrait;
+
 /// Represents an event or a filter address. The worker checks and executes
 /// either `write` or `query` plugins based on this.
 type EventOrFilter = Either<usize, usize>;
@@ -106,3 +108,5 @@ impl QueryPolicy for PluginCaller {
         })
     }
 }
+
+impl PluginsManagerTrait for PluginCaller {}

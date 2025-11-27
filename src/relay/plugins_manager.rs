@@ -19,6 +19,10 @@ use std::{fmt, net::SocketAddr, sync::Arc};
 use nostr::{event::Event, filter::Filter, util::BoxedFuture};
 use nostr_relay_builder::builder::{PolicyResult, QueryPolicy, WritePolicy};
 
+/// Trait that plugins managers must implement, combining WritePolicy and
+/// QueryPolicy capabilities.
+pub trait PluginsManagerTrait: WritePolicy + QueryPolicy {}
+
 /// Manages plugins that validate events and queries.
 ///
 /// Plugins are divided into two groups:
@@ -32,30 +36,39 @@ use nostr_relay_builder::builder::{PolicyResult, QueryPolicy, WritePolicy};
 #[derive(Clone)]
 pub struct PluginsManager {
     /// Plugins where any one can accept the event/query
-    any_plugins: Arc<Vec<Box<dyn RelayPlugin>>>,
+    any_plugins:      Arc<Vec<Box<dyn RelayPlugin>>>,
     /// Plugins where all must accept the event/query
-    all_plugins: Arc<Vec<Box<dyn RelayPlugin>>>,
+    all_plugins:      Arc<Vec<Box<dyn RelayPlugin>>>,
+    /// Plugins managers, each one have their own plugins
+    plugins_managers: Arc<Vec<Box<dyn PluginsManagerTrait>>>,
 }
 
 /// Builder of [PluginsManager]
 #[derive(Default)]
 pub struct PluginsManagerBuilder {
     /// Plugins where any one can accept the event/query
-    any_plugins: Vec<Box<dyn RelayPlugin>>,
+    any_plugins:      Vec<Box<dyn RelayPlugin>>,
     /// Plugins where all must accept the event/query
-    all_plugins: Vec<Box<dyn RelayPlugin>>,
+    all_plugins:      Vec<Box<dyn RelayPlugin>>,
+    /// Other plugins managers
+    plugins_managers: Vec<Box<dyn PluginsManagerTrait>>,
 }
 
 /// Plugin interface for validating relay events and queries
 pub trait RelayPlugin: Send + Sync {
-    /// Checks whether to accept an event
-    fn check_event<'a>(&'a self, _event: &'a Event) -> BoxedFuture<'a, Result<(), String>> {
-        Box::pin(async { Ok(()) })
+    /// Returns `Ok(())` if the event should be accepted, or `None` if no
+    /// implementation exists.
+    fn check_event<'a>(&'a self, _event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+        Box::pin(async { None })
     }
 
-    /// Checks whether to accept a query
-    fn check_query<'a>(&'a self, _query: &'a Filter) -> BoxedFuture<'a, Result<(), String>> {
-        Box::pin(async { Ok(()) })
+    /// Returns `Ok(())` if the query should be accepted, or `None` if no
+    /// implementation exists.
+    fn check_query<'a>(
+        &'a self,
+        _query: &'a Filter,
+    ) -> BoxedFuture<'a, Option<Result<(), String>>> {
+        Box::pin(async { None })
     }
 }
 
@@ -82,11 +95,23 @@ impl PluginsManagerBuilder {
         self
     }
 
+    /// Add a plugins manager if it's `Some`
+    pub fn add_plugins_manager<P>(mut self, plugins_manager: Option<P>) -> Self
+    where
+        P: PluginsManagerTrait + 'static,
+    {
+        if let Some(manager) = plugins_manager {
+            self.plugins_managers.push(Box::new(manager));
+        }
+        self
+    }
+
     /// Build the plugins manager
     pub fn build(self) -> PluginsManager {
         PluginsManager {
-            any_plugins: Arc::new(self.any_plugins),
-            all_plugins: Arc::new(self.all_plugins),
+            any_plugins:      Arc::new(self.any_plugins),
+            all_plugins:      Arc::new(self.all_plugins),
+            plugins_managers: Arc::new(self.plugins_managers),
         }
     }
 }
@@ -95,32 +120,46 @@ impl WritePolicy for PluginsManager {
     fn admit_event<'a>(
         &'a self,
         event: &'a Event,
-        _: &'a SocketAddr,
+        addr: &'a SocketAddr,
     ) -> BoxedFuture<'a, PolicyResult> {
         Box::pin(async {
+            // All of the `all-plugins` must accept the event
             for plugin in self.all_plugins.as_ref() {
-                if let Err(reject_msg) = plugin.check_event(event).await {
+                if let Some(Err(reject_msg)) = plugin.check_event(event).await {
                     return PolicyResult::Reject(reject_msg);
                 }
             }
 
-            if self.any_plugins.is_empty() {
-                return PolicyResult::Accept;
-            }
+            if !self.any_plugins.is_empty() {
+                // One of the `any-plugins` must accept the event
+                let mut reject_msg = None;
+                for plugin in self.any_plugins.as_ref() {
+                    match plugin.check_event(event).await {
+                        Some(Ok(_)) => {
+                            // If one plugin accept the event, set the rejection message to `None`
+                            // and exit the for-loop
+                            reject_msg = None;
+                            break;
+                        }
+                        Some(Err(msg)) if reject_msg.is_none() => reject_msg = Some(msg),
+                        // For subsequent rejections, we don't need to store the message
+                        _ => {}
+                    }
+                }
 
-            let mut reject_msg = None;
-            for plugin in self.any_plugins.as_ref() {
-                match plugin.check_event(event).await {
-                    Ok(_) => return PolicyResult::Accept,
-                    Err(msg) if reject_msg.is_none() => reject_msg = Some(msg),
-                    // For subsequent rejections, we don't need to store the message
-                    _ => {}
+                // If there is a message, there is no plugin accept the event
+                if let Some(msg) = reject_msg {
+                    return PolicyResult::Reject(msg);
                 }
             }
 
-            PolicyResult::Reject(reject_msg.expect(
-                "Expected at least one rejection message since no plugin accepted the event",
-            ))
+            for manager in self.plugins_managers.as_ref() {
+                if let PolicyResult::Reject(msg) = manager.admit_event(event, addr).await {
+                    return PolicyResult::Reject(msg);
+                }
+            }
+
+            PolicyResult::Accept
         })
     }
 }
@@ -129,32 +168,46 @@ impl QueryPolicy for PluginsManager {
     fn admit_query<'a>(
         &'a self,
         query: &'a Filter,
-        _: &'a SocketAddr,
+        addr: &'a SocketAddr,
     ) -> BoxedFuture<'a, PolicyResult> {
         Box::pin(async {
+            // All of the `all-plugins` must accept the query
             for plugin in self.all_plugins.as_ref() {
-                if let Err(reject_msg) = plugin.check_query(query).await {
+                if let Some(Err(reject_msg)) = plugin.check_query(query).await {
                     return PolicyResult::Reject(reject_msg);
                 }
             }
 
-            if self.any_plugins.is_empty() {
-                return PolicyResult::Accept;
-            }
+            if !self.any_plugins.is_empty() {
+                // One of the `any-plugins` must accept the query
+                let mut reject_msg = None;
+                for plugin in self.any_plugins.as_ref() {
+                    match plugin.check_query(query).await {
+                        Some(Ok(_)) => {
+                            // If one plugin accept the query, set the rejection message to `None`
+                            // and exit the for-loop
+                            reject_msg = None;
+                            break;
+                        }
+                        Some(Err(msg)) if reject_msg.is_none() => reject_msg = Some(msg),
+                        // For subsequent rejections, we don't need to store the message
+                        _ => {}
+                    }
+                }
 
-            let mut reject_msg = None;
-            for plugin in self.any_plugins.as_ref() {
-                match plugin.check_query(query).await {
-                    Ok(_) => return PolicyResult::Accept,
-                    Err(msg) if reject_msg.is_none() => reject_msg = Some(msg),
-                    // For subsequent rejections, we don't need to store the message
-                    _ => {}
+                // If there is a message, there is no plugin accept the query
+                if let Some(msg) = reject_msg {
+                    return PolicyResult::Reject(msg);
                 }
             }
 
-            PolicyResult::Reject(reject_msg.expect(
-                "Expected at least one rejection message since no plugin accepted the event",
-            ))
+            for manager in self.plugins_managers.as_ref() {
+                if let PolicyResult::Reject(msg) = manager.admit_query(query, addr).await {
+                    return PolicyResult::Reject(msg);
+                }
+            }
+
+            PolicyResult::Accept
         })
     }
 }
