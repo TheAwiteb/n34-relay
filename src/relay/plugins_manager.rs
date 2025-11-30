@@ -16,8 +16,12 @@
 
 use std::{fmt, net::SocketAddr, sync::Arc};
 
+use either::Either;
 use nostr::{event::Event, filter::Filter, util::BoxedFuture};
 use nostr_relay_builder::builder::{PolicyResult, QueryPolicy, WritePolicy};
+
+/// Middleware function type
+type MiddlewareFn = for<'a> fn(Either<&'a Filter, &'a Event>) -> BoxedFuture<'a, ()>;
 
 /// Trait that plugins managers must implement, combining WritePolicy and
 /// QueryPolicy capabilities.
@@ -41,6 +45,8 @@ pub struct PluginsManager {
     all_plugins:      Arc<Vec<Box<dyn RelayPlugin>>>,
     /// Plugins managers, each one have their own plugins
     plugins_managers: Arc<Vec<Box<dyn PluginsManagerTrait>>>,
+    /// Relay middlewares
+    middlewares:      Arc<Vec<MiddlewareFn>>,
 }
 
 /// Builder of [PluginsManager]
@@ -52,6 +58,8 @@ pub struct PluginsManagerBuilder {
     all_plugins:      Vec<Box<dyn RelayPlugin>>,
     /// Other plugins managers
     plugins_managers: Vec<Box<dyn PluginsManagerTrait>>,
+    /// Relay middlewares
+    middlewares:      Vec<MiddlewareFn>,
 }
 
 /// Plugin interface for validating relay events and queries
@@ -76,6 +84,7 @@ impl PluginsManagerBuilder {
     /// Adds an `any` plugin.
     ///
     /// executing after `all` plugins in order.
+    #[inline]
     pub fn add_any<P>(mut self, plugin: P) -> Self
     where
         P: RelayPlugin + 'static,
@@ -87,6 +96,7 @@ impl PluginsManagerBuilder {
     /// Adds an `all` plugin.
     ///
     /// executing in order.
+    #[inline]
     pub fn add_all<P>(mut self, plugin: P) -> Self
     where
         P: RelayPlugin + 'static,
@@ -96,6 +106,7 @@ impl PluginsManagerBuilder {
     }
 
     /// Add a plugins manager if it's `Some`
+    #[inline]
     pub fn add_plugins_manager<P>(mut self, plugins_manager: Option<P>) -> Self
     where
         P: PluginsManagerTrait + 'static,
@@ -106,12 +117,21 @@ impl PluginsManagerBuilder {
         self
     }
 
+    /// Add a middleware
+    #[inline]
+    pub fn add_middleware(mut self, middleware: MiddlewareFn) -> Self {
+        self.middlewares.push(middleware);
+        self
+    }
+
     /// Build the plugins manager
+    #[inline]
     pub fn build(self) -> PluginsManager {
         PluginsManager {
             any_plugins:      Arc::new(self.any_plugins),
             all_plugins:      Arc::new(self.all_plugins),
             plugins_managers: Arc::new(self.plugins_managers),
+            middlewares:      Arc::new(self.middlewares),
         }
     }
 }
@@ -158,6 +178,15 @@ impl WritePolicy for PluginsManager {
                     return PolicyResult::Reject(msg);
                 }
             }
+
+            // Run the middlewares
+            futures::future::join_all(
+                self.middlewares
+                    .as_ref()
+                    .iter()
+                    .map(|m_fn| m_fn(Either::Right(event))),
+            )
+            .await;
 
             PolicyResult::Accept
         })
@@ -206,6 +235,15 @@ impl QueryPolicy for PluginsManager {
                     return PolicyResult::Reject(msg);
                 }
             }
+
+            // Run the middlewares
+            futures::future::join_all(
+                self.middlewares
+                    .as_ref()
+                    .iter()
+                    .map(|m_fn| m_fn(Either::Left(query))),
+            )
+            .await;
 
             PolicyResult::Accept
         })
