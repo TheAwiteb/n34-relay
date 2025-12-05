@@ -21,7 +21,7 @@ use nostr::{event::Event, filter::Filter, util::BoxedFuture};
 use nostr_relay_builder::builder::{PolicyResult, QueryPolicy, WritePolicy};
 
 /// Middleware function type
-type MiddlewareFn = for<'a> fn(Either<&'a Filter, &'a Event>) -> BoxedFuture<'a, ()>;
+type MiddlewareFn<S> = for<'a> fn(Either<&'a Filter, &'a Event>, S) -> BoxedFuture<'a, ()>;
 
 /// Trait that plugins managers must implement, combining WritePolicy and
 /// QueryPolicy capabilities.
@@ -38,7 +38,10 @@ pub trait PluginsManagerTrait: WritePolicy + QueryPolicy {}
 /// - Whitelists could be either, with `any` allowing alternatives (like
 ///   whitelisted mentions)
 #[derive(Clone)]
-pub struct PluginsManager {
+pub struct PluginsManager<S>
+where
+    S: Clone,
+{
     /// Plugins where any one can accept the event/query
     any_plugins:      Arc<Vec<Box<dyn RelayPlugin>>>,
     /// Plugins where all must accept the event/query
@@ -46,12 +49,16 @@ pub struct PluginsManager {
     /// Plugins managers, each one have their own plugins
     plugins_managers: Arc<Vec<Box<dyn PluginsManagerTrait>>>,
     /// Relay middlewares
-    middlewares:      Arc<Vec<MiddlewareFn>>,
+    middlewares:      Arc<Vec<MiddlewareFn<S>>>,
+    /// Middleware state
+    middleware_state: S,
 }
 
 /// Builder of [PluginsManager]
-#[derive(Default)]
-pub struct PluginsManagerBuilder {
+pub struct PluginsManagerBuilder<S>
+where
+    S: Clone,
+{
     /// Plugins where any one can accept the event/query
     any_plugins:      Vec<Box<dyn RelayPlugin>>,
     /// Plugins where all must accept the event/query
@@ -59,7 +66,9 @@ pub struct PluginsManagerBuilder {
     /// Other plugins managers
     plugins_managers: Vec<Box<dyn PluginsManagerTrait>>,
     /// Relay middlewares
-    middlewares:      Vec<MiddlewareFn>,
+    middlewares:      Vec<MiddlewareFn<S>>,
+    /// Middleware state
+    middleware_state: S,
 }
 
 /// Plugin interface for validating relay events and queries
@@ -80,7 +89,10 @@ pub trait RelayPlugin: Send + Sync {
     }
 }
 
-impl PluginsManagerBuilder {
+impl<S> PluginsManagerBuilder<S>
+where
+    S: Clone + Sync + Send,
+{
     /// Adds an `any` plugin.
     ///
     /// executing after `all` plugins in order.
@@ -119,24 +131,39 @@ impl PluginsManagerBuilder {
 
     /// Add a middleware
     #[inline]
-    pub fn add_middleware(mut self, middleware: MiddlewareFn) -> Self {
+    pub fn add_middleware(mut self, middleware: MiddlewareFn<S>) -> Self {
         self.middlewares.push(middleware);
         self
     }
 
+    /// Add a middlewares state
+    pub fn with_middlewares_state(state: S) -> PluginsManagerBuilder<S> {
+        PluginsManagerBuilder {
+            any_plugins:      Vec::new(),
+            all_plugins:      Vec::new(),
+            plugins_managers: Vec::new(),
+            middlewares:      Vec::new(),
+            middleware_state: state,
+        }
+    }
+
     /// Build the plugins manager
     #[inline]
-    pub fn build(self) -> PluginsManager {
+    pub fn build(self) -> PluginsManager<S> {
         PluginsManager {
             any_plugins:      Arc::new(self.any_plugins),
             all_plugins:      Arc::new(self.all_plugins),
             plugins_managers: Arc::new(self.plugins_managers),
             middlewares:      Arc::new(self.middlewares),
+            middleware_state: self.middleware_state,
         }
     }
 }
 
-impl WritePolicy for PluginsManager {
+impl<S> WritePolicy for PluginsManager<S>
+where
+    S: Clone + Send + Sync,
+{
     fn admit_event<'a>(
         &'a self,
         event: &'a Event,
@@ -184,7 +211,7 @@ impl WritePolicy for PluginsManager {
                 self.middlewares
                     .as_ref()
                     .iter()
-                    .map(|m_fn| m_fn(Either::Right(event))),
+                    .map(|m_fn| m_fn(Either::Right(event), self.middleware_state.clone())),
             )
             .await;
 
@@ -193,7 +220,10 @@ impl WritePolicy for PluginsManager {
     }
 }
 
-impl QueryPolicy for PluginsManager {
+impl<S> QueryPolicy for PluginsManager<S>
+where
+    S: Clone + Send + Sync,
+{
     fn admit_query<'a>(
         &'a self,
         query: &'a Filter,
@@ -241,7 +271,7 @@ impl QueryPolicy for PluginsManager {
                 self.middlewares
                     .as_ref()
                     .iter()
-                    .map(|m_fn| m_fn(Either::Left(query))),
+                    .map(|m_fn| m_fn(Either::Left(query), self.middleware_state.clone())),
             )
             .await;
 
@@ -250,11 +280,26 @@ impl QueryPolicy for PluginsManager {
     }
 }
 
-impl fmt::Debug for PluginsManager {
+impl<S> fmt::Debug for PluginsManager<S>
+where
+    S: Clone + Send + Sync,
+{
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PluginsManager")
             .field("any_plugins", &self.any_plugins.len())
             .field("all_plugins", &self.all_plugins.len())
             .finish()
+    }
+}
+
+impl Default for PluginsManagerBuilder<()> {
+    fn default() -> Self {
+        Self {
+            any_plugins:      Default::default(),
+            all_plugins:      Default::default(),
+            plugins_managers: Default::default(),
+            middlewares:      Default::default(),
+            middleware_state: Default::default(),
+        }
     }
 }
