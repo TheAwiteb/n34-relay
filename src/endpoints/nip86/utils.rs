@@ -33,6 +33,7 @@ use crate::{
     endpoints::nip86::errors::{ApiError, ApiResult},
     ext_traits::RwlockVecExt,
     router_state::RouterState,
+    utils as crate_utils,
 };
 
 const NOSTR_SCHEME: &str = "Nostr ";
@@ -99,7 +100,7 @@ pub fn get_payload_hash(
         return Err(ApiError::OldAuthEvent);
     }
 
-    if remove_proto(
+    if crate_utils::remove_proto(
         event
             .tags
             .find(TagKind::single_letter(Alphabet::U, false))
@@ -138,17 +139,4 @@ pub fn get_payload_hash(
 /// if present.
 pub fn remove_line_number(err: &str) -> &str {
     err.rsplit_once(" at line ").map_or(err, |(msg, _)| msg)
-}
-
-/// Removes the protocol part (e.g. `http://`, `https://`) from a URL string.
-///
-/// If no protocol is found, returns the original string unchanged.
-pub fn remove_proto(str_url: &str) -> &str {
-    const SEPARATOR: &str = "://";
-
-    if let Some(index) = str_url.find(SEPARATOR) {
-        &str_url[index + SEPARATOR.len()..]
-    } else {
-        str_url
-    }
 }

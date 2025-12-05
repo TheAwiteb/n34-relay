@@ -65,3 +65,16 @@ pub fn homepage_content() -> String {
         include_str!("default-homepage.html").replace("{{VERSION}}", env!("CARGO_PKG_VERSION"))
     }
 }
+
+/// Removes the protocol part (e.g. `http://`, `https://`) from a URL string.
+///
+/// If no protocol is found, returns the original string unchanged.
+pub fn remove_proto(str_url: &str) -> &str {
+    const SEPARATOR: &str = "://";
+
+    if let Some(index) = str_url.find(SEPARATOR) {
+        &str_url[index + SEPARATOR.len()..]
+    } else {
+        str_url
+    }
+}
