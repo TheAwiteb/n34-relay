@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use nostr::{key::PublicKey, nips::nip19::ToBech32};
 use nostr_relay_builder::LocalRelay;
@@ -24,14 +24,14 @@ use crate::relay_config::RelayConfig;
 /// Router state.
 pub struct RouterState {
     /// Configuration settings for the relay.
-    pub config: RelayConfig,
+    pub config: Arc<RelayConfig>,
     /// The local relay instance being managed.
-    pub relay:  LocalRelay,
+    pub relay:  Arc<LocalRelay>,
 }
 
 impl RouterState {
     /// Creates a new router state.
-    pub fn new(config: RelayConfig, relay: LocalRelay) -> Self {
+    pub fn new(config: Arc<RelayConfig>, relay: Arc<LocalRelay>) -> Self {
         Self { config, relay }
     }
 

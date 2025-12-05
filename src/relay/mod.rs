@@ -31,6 +31,8 @@ use crate::{
 
 /// A plugin to check the event size.
 mod event_size_plugin;
+/// Core GRASP (Git Relays Authorized via Signed-Nostr Proofs) implementation
+mod grasp;
 /// gRPC plugins manager
 mod grpc_manager;
 /// Plugins manager
@@ -40,31 +42,57 @@ mod rhai_manager;
 /// Plugins that manages a whitelist and blacklist
 mod whitelist_plugins;
 
-/// Build a relay from the config
-pub async fn build_relay(config: &RelayConfig) -> RelayResult<LocalRelay> {
-    let plugins = plugins_manager::PluginsManagerBuilder::default()
-        .add_all(event_size_plugin::EventSizePlugin(
-            config.relay.max_event_size,
-        ))
-        .add_all(whitelist_plugins::PubKeyBlacklist(Arc::clone(
-            &config.relay.blacklist,
-        )))
-        .add_all(whitelist_plugins::KindBlacklist(Arc::clone(
-            &config.relay.disallowed_kinds,
-        )))
-        .add_all(whitelist_plugins::KindWhitelist(Arc::clone(
-            &config.relay.allowed_kinds,
-        )))
-        .add_any(whitelist_plugins::PubKeyWhiteList(Arc::clone(
-            &config.relay.whitelist,
-        )))
-        .add_any(whitelist_plugins::MentionedPubKey(Arc::clone(
-            &config.relay.whitelist,
-        )))
-        .add_plugins_manager(grpc_manager::GrpcPluginsManager::maybe_manager(config).await)
-        .add_plugins_manager(rhai_manager::maybe_manager(config).await)
-        .build();
+/// Middlewares state
+pub struct MiddlewareState {
+    /// The relay config
+    pub config: Arc<RelayConfig>,
+}
 
+impl MiddlewareState {
+    /// Construct a new middleware state
+    pub fn new(config: Arc<RelayConfig>) -> Self {
+        Self { config }
+    }
+}
+
+/// Build a relay from the config
+pub async fn build_relay(config: Arc<RelayConfig>) -> RelayResult<LocalRelay> {
+    let mut plugins_builder = plugins_manager::PluginsManagerBuilder::with_middlewares_state(
+        Arc::new(MiddlewareState::new(Arc::clone(&config))),
+    )
+    .add_all(event_size_plugin::EventSizePlugin(
+        config.relay.max_event_size,
+    ))
+    .add_all(whitelist_plugins::PubKeyBlacklist(Arc::clone(
+        &config.relay.blacklist,
+    )))
+    .add_all(whitelist_plugins::KindBlacklist(Arc::clone(
+        &config.relay.disallowed_kinds,
+    )))
+    .add_all(whitelist_plugins::KindWhitelist(Arc::clone(
+        &config.relay.allowed_kinds,
+    )))
+    .add_any(whitelist_plugins::PubKeyWhiteList(Arc::clone(
+        &config.relay.whitelist,
+    )))
+    .add_any(whitelist_plugins::MentionedPubKey(Arc::clone(
+        &config.relay.whitelist,
+    )))
+    .add_plugins_manager(grpc_manager::GrpcPluginsManager::maybe_manager(&config).await)
+    .add_plugins_manager(rhai_manager::maybe_manager(&config).await);
+
+    if config.grasp.enable {
+        // TODO:
+        // MUST accept other events that tag, or are tagged by, either:
+        // 1. accepted git repository announcements; or
+        // 2. accepted issues or patches
+        plugins_builder = plugins_builder
+            .add_all(grasp::plugins::GraspRepo::new(&config.relay.domain))
+            .add_all(grasp::plugins::ValidateRepoEvent)
+            .add_middleware(grasp::middlewares::repo_creator);
+    }
+
+    let plugins = plugins_builder.build();
     let mut relay_builder = RelayBuilder::default()
         .addr(config.net.ip)
         .port(config.net.port)

@@ -104,8 +104,8 @@ async fn shutdown_signal() {
 
 async fn try_main() -> RelayResult<()> {
     setup_logs()?;
-    let config = RelayConfig::reload()?;
-    let n34_relay = relay::build_relay(&config).await?;
+    let config = Arc::new(RelayConfig::reload()?);
+    let n34_relay = Arc::new(relay::build_relay(Arc::clone(&config)).await?);
     let addr = SocketAddr::new(config.net.ip, config.net.port);
 
     tracing::debug!("Running relay with configuration: {config:#?}");
@@ -114,7 +114,7 @@ async fn try_main() -> RelayResult<()> {
     let mut app = axum::Router::new().route("/", axum::routing::any(endpoints::main_handler));
 
     if config.grasp.enable {
-        tracing::info!("Git server is running`");
+        tracing::info!("Git server is running");
         app = app.merge(git_server::router(&config));
     }
 

@@ -1,0 +1,150 @@
+// n34-relay - A GRASP implementation
+// Copyright (C) 2025 Awiteb <a@4rs.nl>
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published
+// by the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
+
+use nostr::{
+    event::{Event, Kind, TagKind},
+    nips::nip19::ToBech32,
+    util::BoxedFuture,
+};
+
+use crate::{relay::plugins_manager::RelayPlugin, utils};
+
+/// Determines if a repository announcement event is valid.
+///
+/// Valid events must have a `d` tag, at least one relay, and one clone URL.
+pub struct ValidateRepoEvent;
+
+/// Checks if a repository is a GRASP repository and rejects it if not.
+pub struct GraspRepo {
+    domain: String,
+}
+
+impl GraspRepo {
+    /// Constructs a new [GraspRepo] plugin
+    #[inline]
+    pub fn new(relay_domain: impl Into<String>) -> Self {
+        GraspRepo {
+            domain: relay_domain.into(),
+        }
+    }
+}
+
+impl RelayPlugin for ValidateRepoEvent {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+        Box::pin(async move {
+            if event.kind != Kind::GitRepoAnnouncement {
+                return Some(Ok(()));
+            }
+
+            // At least one relay
+            if event
+                .tags
+                .find(TagKind::Relays)
+                .is_none_or(|relays| relays.content().is_none())
+            {
+                return Some(Err("No relays in the repository announcement".to_owned()));
+            }
+
+            // At least one clone url
+            if event
+                .tags
+                .find(TagKind::Clone)
+                .is_none_or(|clones| clones.content().is_none())
+            {
+                return Some(Err(
+                    "No clone urls in the repository announcement".to_owned()
+                ));
+            }
+
+            let Some(repo_name) = event.tags.identifier() else {
+                return Some(Err(
+                    "The repository announcement mutst contains `d` tag".to_owned()
+                ));
+            };
+
+            if repo_name.chars().count() > 30 {
+                return Some(Err("Repository name exceeds maximum length".to_owned()));
+            }
+
+            // Check if it's a valid name. All ascii and no whitespace
+            if repo_name
+                .chars()
+                .any(|c| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
+            {
+                return Some(Err("Invalid repository name: must be ASCII alphanumeric, \
+                                 hyphens, or underscores"
+                    .to_owned()));
+            }
+
+
+            Some(Ok(()))
+        })
+    }
+}
+
+impl RelayPlugin for GraspRepo {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+        Box::pin(async {
+            if event.kind != Kind::GitRepoAnnouncement {
+                return Some(Ok(()));
+            }
+
+            let repo_name = event
+                .tags
+                .identifier()
+                .expect("Verified in ValidateRepoEvent");
+
+
+            let relays = event
+                .tags
+                .find(TagKind::Relays)
+                .map(|t| &t.as_slice()[1..])
+                .expect("Verified in ValidateRepoEvent");
+
+            let clones = event
+                .tags
+                .find(TagKind::Clone)
+                .map(|t| &t.as_slice()[1..])
+                .expect("Verified in ValidateRepoEvent");
+
+            let repo_clone_url = format!(
+                "{}/{}/{repo_name}.git",
+                self.domain,
+                event.pubkey.to_bech32().expect("Infallible")
+            );
+
+            if !relays
+                .iter()
+                .any(|relay| utils::remove_proto(relay).starts_with(&self.domain))
+            {
+                return Some(Err("This relay is not listed in the 'relays' tag of the \
+                                 announcement"
+                    .to_owned()));
+            }
+
+            if !clones
+                .iter()
+                .any(|clone_url| utils::remove_proto(clone_url) == repo_clone_url)
+            {
+                return Some(Err("This relay does not match any URLs in the 'clone' \
+                                 tag of the announcement"
+                    .to_owned()));
+            }
+
+            Some(Ok(()))
+        })
+    }
+}
