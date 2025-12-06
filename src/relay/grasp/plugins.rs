@@ -14,11 +14,15 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
+use std::sync::Arc;
+
 use nostr::{
-    event::{Event, Kind, TagKind},
-    nips::nip19::ToBech32,
+    event::{Event, EventId, Kind, TagKind, TagStandard},
+    filter::Filter,
+    nips::{nip01::Coordinate, nip19::ToBech32},
     util::BoxedFuture,
 };
+use nostr_database::NostrDatabase;
 
 use crate::{relay::plugins_manager::RelayPlugin, utils};
 
@@ -32,6 +36,12 @@ pub struct GraspRepo {
     domain: String,
 }
 
+/// Accept events that tag or tagged by accepted git repository announcement or
+/// accepted issues or patches
+pub struct AcceptMention {
+    pub db: Arc<dyn NostrDatabase>,
+}
+
 impl GraspRepo {
     /// Constructs a new [GraspRepo] plugin
     #[inline]
@@ -42,9 +52,28 @@ impl GraspRepo {
     }
 }
 
+impl AcceptMention {
+    #[inline]
+    /// Constructs a new [AcceptMention] plugin
+    pub fn new(db: Arc<dyn NostrDatabase>) -> Self {
+        Self { db }
+    }
+
+    /// Checks if any event matching the given filter in the database.
+    async fn db_contains(&self, filter: Filter) -> bool {
+        match self.db.count(filter.clone()).await {
+            Ok(count) => count != 0,
+            Err(err) => {
+                tracing::error!(error = %err, filter = ?filter, "Failed to query the database");
+                false
+            }
+        }
+    }
+}
+
 impl RelayPlugin for ValidateRepoEvent {
     fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
-        Box::pin(async move {
+        Box::pin(async {
             if event.kind != Kind::GitRepoAnnouncement {
                 return Some(Ok(()));
             }
@@ -147,4 +176,82 @@ impl RelayPlugin for GraspRepo {
             Some(Ok(()))
         })
     }
+}
+
+impl RelayPlugin for AcceptMention {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+        Box::pin(async {
+            // from GRASP protocol:
+            // "MUST accept other events that tag, or are tagged by, either:
+            // 1. accepted git repository announcements; or
+            // 2. accepted issues or patches"
+
+            // Check if the event tag a repository announcement
+            if self
+                .db_contains(Filter::new().coordinates(repos_coordinate(event)))
+                .await
+            {
+                return Some(Ok(()));
+            }
+
+            // Check if the event tag a patch or an issue
+            if self
+                .db_contains(
+                    Filter::new()
+                        .kinds([Kind::GitPatch, Kind::GitIssue])
+                        .ids(tagged_events(event)),
+                )
+                .await
+            {
+                return Some(Ok(()));
+            }
+
+            // Check if the event is tagged by a patch or an issue
+            if self
+                .db_contains(
+                    Filter::new()
+                        .kinds([Kind::GitPatch, Kind::GitIssue])
+                        .event(event.id),
+                )
+                .await
+            {
+                return Some(Ok(()));
+            }
+
+            None
+        })
+    }
+}
+
+/// Extracts up to 20 repository coordinates from an event's tags.
+/// Only includes coordinates marked as Git repository announcements.
+fn repos_coordinate(event: &Event) -> impl Iterator<Item = &Coordinate> {
+    event
+        .tags
+        .as_slice()
+        .iter()
+        .filter_map(|t| {
+            if let TagStandard::Coordinate { coordinate, .. } = t.as_standardized()?
+                && coordinate.kind == Kind::GitRepoAnnouncement
+            {
+                return Some(coordinate);
+            }
+            None
+        })
+        .take(20)
+}
+
+/// Extract up to 20 tagged events from an event's tags.
+fn tagged_events(event: &Event) -> impl Iterator<Item = EventId> {
+    event
+        .tags
+        .as_slice()
+        .iter()
+        .filter_map(|t| {
+            if let TagStandard::Event { event_id, .. } = t.as_standardized()? {
+                return Some(*event_id);
+            }
+            None
+        })
+        .take(20)
 }

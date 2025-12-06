@@ -16,6 +16,7 @@
 
 use std::sync::Arc;
 
+use nostr_database::NostrDatabase;
 use nostr_lmdb::NostrLmdbBuilder;
 use nostr_relay_builder::{
     LocalRelay,
@@ -55,8 +56,21 @@ impl MiddlewareState {
     }
 }
 
+fn get_relay_db(config: &RelayConfig) -> RelayResult<Arc<dyn NostrDatabase>> {
+    // TODO: Support sqlite
+    Ok(Arc::new(
+        NostrLmdbBuilder::new(&config.lmdb.dir)
+            .map_size(config.lmdb.map_size)
+            .max_readers(config.lmdb.max_readers)
+            .additional_dbs(config.lmdb.additional_dbs)
+            .build()?,
+    ))
+}
+
 /// Build a relay from the config
 pub async fn build_relay(config: Arc<RelayConfig>) -> RelayResult<LocalRelay> {
+    let relay_db: Arc<dyn NostrDatabase> = get_relay_db(&config)?;
+
     let mut plugins_builder = plugins_manager::PluginsManagerBuilder::with_middlewares_state(
         Arc::new(MiddlewareState::new(Arc::clone(&config))),
     )
@@ -82,13 +96,10 @@ pub async fn build_relay(config: Arc<RelayConfig>) -> RelayResult<LocalRelay> {
     .add_plugins_manager(rhai_manager::maybe_manager(&config).await);
 
     if config.grasp.enable {
-        // TODO:
-        // MUST accept other events that tag, or are tagged by, either:
-        // 1. accepted git repository announcements; or
-        // 2. accepted issues or patches
         plugins_builder = plugins_builder
             .add_all(grasp::plugins::GraspRepo::new(&config.relay.domain))
             .add_all(grasp::plugins::ValidateRepoEvent)
+            .add_any(grasp::plugins::AcceptMention::new(Arc::clone(&relay_db)))
             .add_middleware(grasp::middlewares::repo_creator);
     }
 
@@ -98,13 +109,7 @@ pub async fn build_relay(config: Arc<RelayConfig>) -> RelayResult<LocalRelay> {
         .port(config.net.port)
         .min_pow(config.relay.min_pow)
         .rate_limit(RateLimit::from(config.ratelimit.clone()))
-        .database(
-            NostrLmdbBuilder::new(&config.lmdb.dir)
-                .map_size(config.lmdb.map_size)
-                .max_readers(config.lmdb.max_readers)
-                .additional_dbs(config.lmdb.additional_dbs)
-                .build()?,
-        )
+        .database(relay_db)
         .write_policy(plugins.clone())
         .query_policy(plugins);
 
