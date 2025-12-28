@@ -37,16 +37,13 @@ impl RouterState {
 
     /// Returns the repo path if it's exists
     pub fn repo_path(&self, npub: &PublicKey, repo_name: &str) -> Option<PathBuf> {
-        if !repo_name.ends_with(".git") {
-            return None;
-        }
-
         let path = self
             .config
             .grasp
             .repos_path
             .join(npub.to_bech32().expect("Infallible"))
-            .join(repo_name);
+            .join(repo_name)
+            .with_extension("git");
 
         path.exists().then_some(path)
     }

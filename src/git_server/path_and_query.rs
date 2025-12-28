@@ -25,7 +25,7 @@ use nostr::key::PublicKey;
 pub struct PublicKeyAndRepoPath {
     /// The author's Nostr public key.
     pub public_key: PublicKey,
-    /// The full repository name, including the `.git` suffix.
+    /// The full repository name.
     pub repo_name:  String,
 }
 
