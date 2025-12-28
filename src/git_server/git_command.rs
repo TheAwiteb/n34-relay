@@ -54,9 +54,9 @@ impl<'a> GitCommand<'a> {
         command.spawn().ok()
     }
 
-    /// Forwards a request body to a git command and returns the process's
-    /// stdout as the response.
-    async fn pass_request_to_git<const EMPTY_BODY: bool>(
+    /// Sends a request body to a git command and returns its output as a
+    /// stream.
+    async fn pass_request_to_git(
         &self,
         args: &[&'static str],
         body: &[u8],
@@ -66,57 +66,57 @@ impl<'a> GitCommand<'a> {
             return Err("Failed to run git command");
         };
 
-        if !EMPTY_BODY {
-            let mut stdin = process.stdin.take().expect("git stdin");
-            if let Err(err) = stdin.write_all(body).await {
-                tracing::error!(args = ?args, error = %err, "Failed to write the request body to git stdin");
-                return Err("Failed to pass the request body to git");
-            }
-            drop(stdin);
+        let mut stdin = process.stdin.take().expect("git stdin");
+        if let Err(err) = stdin.write_all(body).await {
+            tracing::error!(args = ?args, error = %err, "Failed to write the request body to git stdin");
+            return Err("Failed to pass the request body to git");
         }
+        drop(stdin);
 
+        let stderr = process.stderr.take().expect("git stderr");
+        let stdout = process.stdout.take().expect("git stdout");
+        wait_process(process, stderr);
+        Ok(Body::from_stream(ReaderStream::new(stdout)))
+    }
 
-        if EMPTY_BODY {
-            match process.wait_with_output().await {
-                Ok(output) => Ok(Body::from(output.stdout)),
-                Err(err) => {
-                    tracing::error!(args = ?args, error = %err, "Failed to get `git` output");
-                    Err("Failed to run `git` command")
-                }
-            }
-        } else {
-            let stderr = process.stderr.take().expect("git stderr");
-            let stdout = process.stdout.take().expect("git stdout");
-            wait_process(process, stderr);
-            Ok(Body::from_stream(ReaderStream::new(stdout)))
-        }
+    /// Executes a git command with the provided arguments and returns its
+    /// output. If a body is needed, use [Self::pass_request_to_git]
+    /// instead.
+    async fn call_git(&self, args: &[&'static str], v2: bool) -> Result<Vec<u8>, &'static str> {
+        let Some(process) = self.spawn_git(args, v2) else {
+            return Err("Failed to run git command");
+        };
+
+        process
+            .wait_with_output()
+            .await
+            .map(|o| o.stdout)
+            .map_err(|err| {
+                tracing::error!(args = ?args, error = %err, "Failed to get `git` output");
+                "Failed to run `git` command"
+            })
     }
 
     /// Executes the `receive-pack` git command with the provided body.
     pub async fn receive_pack(&self, body: &[u8]) -> Result<Body, &'static str> {
-        self.pass_request_to_git::<false>(&["receive-pack", "--stateless-rpc", "."], body, false)
+        self.pass_request_to_git(&["receive-pack", "--stateless-rpc", "."], body, false)
             .await
     }
 
     /// Executes the `upload-pack` git command with the provided body.
     pub async fn upload_pack(&self, body: &[u8], v2: bool) -> Result<Body, &'static str> {
-        self.pass_request_to_git::<false>(&["upload-pack", "--stateless-rpc", "."], body, v2)
+        self.pass_request_to_git(&["upload-pack", "--stateless-rpc", "."], body, v2)
             .await
     }
 
     /// Executes the given service git command with `--advertise-refs` argument.
     pub async fn refs(&self, service: &ServiceName, v2: bool) -> Result<Body, &'static str> {
-        let body_bytes = axum::body::to_bytes(
-            self.pass_request_to_git::<true>(
+        let body_bytes = self
+            .call_git(
                 &[service.name(), "--stateless-rpc", "--advertise-refs", "."],
-                &[],
                 v2,
             )
-            .await?,
-            usize::MAX,
-        )
-        .await
-        .map_err(|_| "Large Git output")?;
+            .await?;
 
         Ok(Body::from(
             [service.pkt_line_header(), body_bytes.as_ref()].concat(),
