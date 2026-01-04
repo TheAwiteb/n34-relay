@@ -17,6 +17,7 @@
 use std::{path::PathBuf, sync::Arc};
 
 use nostr::{key::PublicKey, nips::nip19::ToBech32};
+use nostr_database::NostrDatabase;
 use nostr_relay_builder::LocalRelay;
 
 use crate::relay_config::RelayConfig;
@@ -24,15 +25,25 @@ use crate::relay_config::RelayConfig;
 /// Router state.
 pub struct RouterState {
     /// Configuration settings for the relay.
-    pub config: Arc<RelayConfig>,
+    pub config:   Arc<RelayConfig>,
     /// The local relay instance being managed.
-    pub relay:  Arc<LocalRelay>,
+    pub relay:    Arc<LocalRelay>,
+    /// The relay database
+    pub database: Arc<dyn NostrDatabase>,
 }
 
 impl RouterState {
     /// Creates a new router state.
-    pub fn new(config: Arc<RelayConfig>, relay: Arc<LocalRelay>) -> Self {
-        Self { config, relay }
+    pub fn new(
+        config: Arc<RelayConfig>,
+        relay: Arc<LocalRelay>,
+        database: Arc<dyn NostrDatabase>,
+    ) -> Self {
+        Self {
+            config,
+            relay,
+            database,
+        }
     }
 
     /// Returns the repo path if it's exists

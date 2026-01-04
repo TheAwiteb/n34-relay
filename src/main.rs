@@ -105,7 +105,8 @@ async fn shutdown_signal() {
 async fn try_main() -> RelayResult<()> {
     setup_logs()?;
     let config = Arc::new(RelayConfig::reload()?);
-    let n34_relay = Arc::new(relay::build_relay(Arc::clone(&config)).await?);
+    let relay_db = config.get_relay_db()?;
+    let n34_relay = Arc::new(relay::build_relay(Arc::clone(&config), Arc::clone(&relay_db)).await?);
     let addr = SocketAddr::new(config.net.ip, config.net.port);
 
     tracing::debug!("Running relay with configuration: {config:#?}");
@@ -124,7 +125,9 @@ async fn try_main() -> RelayResult<()> {
                 .make_span_with(DefaultMakeSpan::default().include_headers(true)),
         )
         .layer(RequestDecompressionLayer::new())
-        .layer(Extension(Arc::new(RouterState::new(config, n34_relay))));
+        .layer(Extension(Arc::new(RouterState::new(
+            config, n34_relay, relay_db,
+        ))));
 
     axum::serve(
         tokio::net::TcpListener::bind(addr).await?,

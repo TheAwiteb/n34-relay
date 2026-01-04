@@ -17,7 +17,6 @@
 use std::sync::Arc;
 
 use nostr_database::NostrDatabase;
-use nostr_lmdb::NostrLmdbBuilder;
 use nostr_relay_builder::{
     LocalRelay,
     RelayBuilder,
@@ -56,21 +55,11 @@ impl MiddlewareState {
     }
 }
 
-fn get_relay_db(config: &RelayConfig) -> RelayResult<Arc<dyn NostrDatabase>> {
-    // TODO: Support sqlite
-    Ok(Arc::new(
-        NostrLmdbBuilder::new(&config.lmdb.dir)
-            .map_size(config.lmdb.map_size)
-            .max_readers(config.lmdb.max_readers)
-            .additional_dbs(config.lmdb.additional_dbs)
-            .build()?,
-    ))
-}
-
 /// Build a relay from the config
-pub async fn build_relay(config: Arc<RelayConfig>) -> RelayResult<LocalRelay> {
-    let relay_db: Arc<dyn NostrDatabase> = get_relay_db(&config)?;
-
+pub async fn build_relay(
+    config: Arc<RelayConfig>,
+    relay_db: Arc<dyn NostrDatabase>,
+) -> RelayResult<LocalRelay> {
     let mut plugins_builder = plugins_manager::PluginsManagerBuilder::with_middlewares_state(
         Arc::new(MiddlewareState::new(Arc::clone(&config))),
     )
