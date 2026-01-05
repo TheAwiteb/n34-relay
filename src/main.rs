@@ -110,7 +110,7 @@ async fn try_main() -> RelayResult<()> {
     let addr = SocketAddr::new(config.net.ip, config.net.port);
 
     tracing::debug!("Running relay with configuration: {config:#?}");
-    tracing::info!("Relay is running at `{}`", n34_relay.url());
+    tracing::info!("Relay is running at `{}`", n34_relay.url().await);
 
     let mut app = axum::Router::new().route("/", axum::routing::any(endpoints::main_handler));
 

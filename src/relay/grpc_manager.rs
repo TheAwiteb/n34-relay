@@ -374,7 +374,7 @@ fn write_plugin_request(plugin_name: &str, event: &Event) -> PluginRequest {
             tags,
             id: event.id.to_hex(),
             public_key: event.pubkey.to_hex(),
-            created_at: event.created_at.as_u64(),
+            created_at: event.created_at.as_secs(),
             kind: event.kind.as_u16() as u32,
             content: event.content.clone(),
             signature: event.sig.to_string(),
@@ -402,8 +402,8 @@ fn query_plugin_request(plugin_name: &str, filter: Filter) -> PluginRequest {
             ids: map_set(filter.ids, |id| id.to_hex()),
             authors: map_set(filter.authors, |pkey| pkey.to_hex()),
             kinds: map_set(filter.kinds, |kind| kind.as_u16() as u32),
-            since: filter.since.map(|t| t.as_u64()),
-            until: filter.until.map(|t| t.as_u64()),
+            since: filter.since.map(|t| t.as_secs()),
+            until: filter.until.map(|t| t.as_secs()),
             limit: filter
                 .limit
                 .map(|limit| limit.try_into().unwrap_or(u64::MAX)),

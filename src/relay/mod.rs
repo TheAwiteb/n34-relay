@@ -112,7 +112,13 @@ pub async fn build_relay(
         relay_builder = relay_builder.max_connections(max_connections)
     }
 
-    LocalRelay::new(relay_builder)
+    let relay = LocalRelay::new(relay_builder);
+
+    // Run the relay in a thread
+    relay
+        .run()
         .await
-        .map_err(|err| RelayError::Relay(format!("Failed to setup a relay: {err}")))
+        .map_err(|err| RelayError::Relay(format!("Failed to run the relay: {err}")))?;
+
+    Ok(relay)
 }

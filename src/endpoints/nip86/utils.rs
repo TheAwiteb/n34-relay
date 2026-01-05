@@ -95,7 +95,7 @@ pub fn get_payload_hash(
     }
 
     if let Ok(current_time) = SystemTime::now().duration_since(UNIX_EPOCH)
-        && (current_time.as_secs() - 100) > event.created_at.as_u64()
+        && (current_time.as_secs() - 100) > event.created_at.as_secs()
     {
         return Err(ApiError::OldAuthEvent);
     }

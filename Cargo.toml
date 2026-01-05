@@ -45,7 +45,7 @@ tower-http = { version = "0.6.6", features = [
 
 axum               = { version = "0.8.6", features = ["http2", "ws"] }
 config             = { version = "0.15.15", default-features = false, features = ["toml"] }
-nostr              = { version = "0.43.1", default-features = false, features = ["std"] }
+nostr              = { version = "0.44.2", default-features = false, features = ["std"] }
 parking_lot        = { version = "0.12.5", features = ["serde"] }
 serde              = { version = "1.0.219", features = ["rc"] }
 strum              = { version = "0.27.2", features = ["derive"] }
@@ -63,9 +63,9 @@ flume               = "0.11.1"
 futures             = "0.3.31"
 hyper               = "1.7.0"
 hyper-util          = "0.1.17"
-nostr-database      = "0.43.0"
-nostr-lmdb          = "0.43.0"
-nostr-relay-builder = "0.43.0"
+nostr-database      = "0.44.0"
+nostr-lmdb          = "0.44.0"
+nostr-relay-builder = "0.44.0"
 prost               = "0.14.1"
 serde_json          = "1.0.145"
 serde_with          = "3.15.0"
