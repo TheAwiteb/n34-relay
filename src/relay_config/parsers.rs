@@ -16,7 +16,6 @@
 
 use std::{str::FromStr, sync::Arc};
 
-use either::Either;
 use hyper::Uri;
 use nostr::{event::Kind, key::PublicKey, nips::nip19::ToBech32};
 use parking_lot::RwLock;
@@ -46,27 +45,6 @@ pub fn kind_de<'de, D: Deserializer<'de>>(
             .map(Kind::from)
             .collect(),
     )))
-}
-
-/// Serialize a slice of `Either` values into a JSON array.
-pub fn eithers_ser<L, R, S>(eithers: &[Either<L, R>], serializer: S) -> Result<S::Ok, S::Error>
-where
-    L: Serialize,
-    R: Serialize,
-    S: Serializer,
-{
-    serde_json::Value::Array(
-        eithers
-            .iter()
-            .map(|either| {
-                match either {
-                    Either::Left(left) => serde_json::to_value(left).expect("Infallible"),
-                    Either::Right(right) => serde_json::to_value(right).expect("Infallible"),
-                }
-            })
-            .collect(),
-    )
-    .serialize(serializer)
 }
 
 /// Serializes a vector of URIs into a list of strings.

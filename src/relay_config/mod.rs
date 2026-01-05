@@ -27,7 +27,6 @@ use std::{
 };
 
 use config::{Config, File as FileSource, FileFormat};
-use either::Either;
 use nostr::{event::Kind, key::PublicKey, types::Url};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
@@ -130,10 +129,9 @@ pub struct Nip11Config {
     #[serde(
         skip_deserializing,
         skip_serializing_if = "ser_for_toml",
-        serialize_with = "parsers::eithers_ser",
         default = "defaults::nip11::supported_nips"
     )]
-    pub supported_nips: &'static [Either<u16, &'static str>],
+    pub supported_nips: &'static [u16],
     /// Name of the relay's software.
     #[serde(
         skip_deserializing,

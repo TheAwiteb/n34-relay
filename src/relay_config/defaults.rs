@@ -102,24 +102,11 @@ pub mod grasp {
 
 /// `Nip11Config` defaults
 pub mod nip11 {
-    use either::Either;
-
     #[inline]
-    pub const fn supported_nips() -> &'static [Either<u16, &'static str>] {
-        use Either::*;
-
-        &[
-            Left(1),
-            Left(9),
-            Left(13),
-            // Left(17)
-            Left(40),
-            Left(42),
-            // Left(59)
-            // Left(62)
-            Left(70),
-            // Right("GRASP-01"),
-        ]
+    pub const fn supported_nips() -> &'static [u16] {
+        // add 17,59 in nostr@0.44.0
+        // add 40,62 in nostr@0.45.0
+        &[1, 9, 13, 42, 50, 70, 77]
     }
 
     #[inline]
