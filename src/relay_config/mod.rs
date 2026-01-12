@@ -244,7 +244,7 @@ pub struct CoreConfig {
     pub min_pow:          u8,
     /// Maximum size of an event in bytes. Default is 150KB.
     #[serde(default = "defaults::relay::max_event_size")]
-    pub max_event_size:   usize,
+    pub max_event_size:   NonZeroUsize,
     /// List of allowed public keys in hex or `npub` format. Default is empty.
     #[serde(default, serialize_with = "parsers::pubkeys_ser")]
     pub whitelist:        ArcRwVec<PublicKey>,
@@ -307,7 +307,7 @@ impl RelayConfig {
 
     /// Post the config
     fn post(mut self) -> Self {
-        self.nip11.limitation.max_message_length = self.relay.max_event_size;
+        self.nip11.limitation.max_message_length = self.relay.max_event_size.into();
         self.nip11.limitation.max_subscriptions = self.relay.max_connections.unwrap_or(usize::MAX);
         self.nip11.limitation.min_pow_difficulty = self.relay.min_pow;
         self.nip11.limitation.auth_required = self.relay.nip42;

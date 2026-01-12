@@ -123,6 +123,8 @@ pub mod nip11 {
 
 /// `RelayConfig` defaults
 pub mod relay {
+    use std::num::NonZeroUsize;
+
     #[inline]
     pub const fn nip42() -> bool {
         false
@@ -134,8 +136,8 @@ pub mod relay {
     }
 
     #[inline]
-    pub const fn max_event_size() -> usize {
-        1024 * 150
+    pub const fn max_event_size() -> NonZeroUsize {
+        unsafe { NonZeroUsize::new_unchecked(1024 * 150) }
     }
 }
 

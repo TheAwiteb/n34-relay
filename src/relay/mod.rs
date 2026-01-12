@@ -64,7 +64,7 @@ pub async fn build_relay(
         Arc::new(MiddlewareState::new(Arc::clone(&config))),
     )
     .add_all(event_size_plugin::EventSizePlugin(
-        config.relay.max_event_size,
+        config.relay.max_event_size.into(),
     ))
     .add_all(whitelist_plugins::PubKeyBlacklist(Arc::clone(
         &config.relay.blacklist,

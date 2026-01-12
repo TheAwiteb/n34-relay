@@ -250,7 +250,7 @@ mod test {
         assert!(config.relay.nip42);
         assert_eq!(config.relay.max_connections, Some(123));
         assert_eq!(config.relay.min_pow, 10);
-        assert_eq!(config.relay.max_event_size, 150_000);
+        assert_eq!(usize::from(config.relay.max_event_size), 150_000);
     }
 
     #[test]
