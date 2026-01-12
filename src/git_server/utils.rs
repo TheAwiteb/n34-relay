@@ -81,9 +81,6 @@ pub async fn is_legal_push<'a>(
     db: Arc<dyn NostrDatabase>,
     repo: &PublicKeyAndRepoPath,
 ) -> Result<(), &'static str> {
-    // TODO: Use `Kind::30618` in nostr@0.44.0
-    const REPO_STATE_KIND: Kind = Kind::Custom(30618);
-
     // Repo announcement from the author
     let Some(repo_announcement) = db
         .query(
@@ -121,7 +118,7 @@ pub async fn is_legal_push<'a>(
                 .author(repo.public_key)
                 .authors(maintainers.iter().copied())
                 .identifier(&repo.repo_name)
-                .kind(REPO_STATE_KIND),
+                .kind(Kind::RepoState),
         )
         .await
         .map_err(|_| "Database error. Try to push later :(")?

@@ -98,6 +98,9 @@ pub async fn build_relay(
         .port(config.net.port)
         .min_pow(config.relay.min_pow)
         .rate_limit(RateLimit::from(config.ratelimit.clone()))
+        .max_filter_limit(config.relay.max_limit.into())
+        .default_filter_limit(config.relay.default_limit.into())
+        .max_subid_length(config.relay.max_subid_length.into())
         .database(relay_db)
         .write_policy(plugins.clone())
         .query_policy(plugins);

@@ -139,6 +139,19 @@ pub mod relay {
     pub const fn max_event_size() -> NonZeroUsize {
         unsafe { NonZeroUsize::new_unchecked(1024 * 150) }
     }
+
+    #[inline]
+    pub const fn max_limit() -> NonZeroUsize {
+        unsafe { NonZeroUsize::new_unchecked(5000) }
+    }
+    #[inline]
+    pub const fn default_limit() -> NonZeroUsize {
+        unsafe { NonZeroUsize::new_unchecked(500) }
+    }
+    #[inline]
+    pub const fn max_subid_length() -> NonZeroUsize {
+        unsafe { NonZeroUsize::new_unchecked(150) }
+    }
 }
 
 impl Default for super::NetworkConfig {
@@ -233,6 +246,9 @@ impl Default for super::CoreConfig {
             max_connections:  None,
             min_pow:          min_pow(),
             max_event_size:   max_event_size(),
+            max_limit:        max_limit(),
+            default_limit:    default_limit(),
+            max_subid_length: max_subid_length(),
             whitelist:        RwlockVecExt::new_empty(),
             blacklist:        RwlockVecExt::new_empty(),
             admins:           RwlockVecExt::new_empty(),

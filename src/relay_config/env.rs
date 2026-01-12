@@ -184,17 +184,20 @@ impl ConfigFromEnv<4> for GraspConfig {
     ];
 }
 
-impl ConfigFromEnv<10> for CoreConfig {
+impl ConfigFromEnv<13> for CoreConfig {
     type Err = Infallible;
 
     const ENV_PREFIX: &str = ENV_PREFIX;
     const KEY: &str = "";
-    const KEYS: [(&'static str, bool); 10] = [
+    const KEYS: [(&'static str, bool); 13] = [
         ("domain", false),
         ("nip42", false),
         ("max_connections", false),
         ("min_pow", false),
         ("max_event_size", false),
+        ("max_limit", false),
+        ("default_limit", false),
+        ("max_subid_length", false),
         ("whitelist", true),
         ("blacklist", true),
         ("admins", true),

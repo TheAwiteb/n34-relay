@@ -148,8 +148,7 @@ pub struct Nip11Config {
     pub version:        &'static str,
 }
 
-// TODO: Add `max_limit`, `default_limit`, `max_subid_length`, `max_event_tags`
-// and `max_content_length`
+// TODO: Add `max_event_tags` and `max_content_length`
 /// Represents limitations and requirements for a relay as specified in NIP-11.
 #[derive(Default, Debug, Deserialize, Serialize)]
 pub struct Nip11Limitation {
@@ -177,6 +176,17 @@ pub struct Nip11Limitation {
     /// Indicates if the relay enforces conditions to accept events.
     #[serde(skip_deserializing, skip_serializing_if = "ser_for_toml", default)]
     pub restricted_writes:  bool,
+    /// Limits the maximum number of events a client can fetch from a single
+    /// subscription filter.
+    #[serde(skip_deserializing, skip_serializing_if = "ser_for_toml", default)]
+    pub max_limit:          usize,
+    /// Sets the default number of events returned when no limit is specified in
+    /// a filter.
+    #[serde(skip_deserializing, skip_serializing_if = "ser_for_toml", default)]
+    pub default_limit:      usize,
+    /// The maximum allowed length for a subscription ID as a string.
+    #[serde(skip_deserializing, skip_serializing_if = "ser_for_toml", default)]
+    pub max_subid_length:   usize,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -245,6 +255,18 @@ pub struct CoreConfig {
     /// Maximum size of an event in bytes. Default is 150KB.
     #[serde(default = "defaults::relay::max_event_size")]
     pub max_event_size:   NonZeroUsize,
+    /// Limits the maximum number of events a client can fetch from a single
+    /// subscription filter. Defaults `5000`.
+    #[serde(default = "defaults::relay::max_limit")]
+    pub max_limit:        NonZeroUsize,
+    /// Sets the default number of events returned when no limit is specified in
+    /// a filter. Defaults `500`.
+    #[serde(default = "defaults::relay::default_limit")]
+    pub default_limit:    NonZeroUsize,
+    /// The maximum allowed length for a subscription ID as a string. Defaults
+    /// `150`.
+    #[serde(default = "defaults::relay::max_subid_length")]
+    pub max_subid_length: NonZeroUsize,
     /// List of allowed public keys in hex or `npub` format. Default is empty.
     #[serde(default, serialize_with = "parsers::pubkeys_ser")]
     pub whitelist:        ArcRwVec<PublicKey>,
@@ -308,6 +330,9 @@ impl RelayConfig {
     /// Post the config
     fn post(mut self) -> Self {
         self.nip11.limitation.max_message_length = self.relay.max_event_size.into();
+        self.nip11.limitation.max_limit = self.relay.max_limit.into();
+        self.nip11.limitation.default_limit = self.relay.default_limit.into();
+        self.nip11.limitation.max_subid_length = self.relay.max_subid_length.into();
         self.nip11.limitation.max_subscriptions = self.relay.max_connections.unwrap_or(usize::MAX);
         self.nip11.limitation.min_pow_difficulty = self.relay.min_pow;
         self.nip11.limitation.auth_required = self.relay.nip42;
