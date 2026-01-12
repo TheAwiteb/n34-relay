@@ -52,17 +52,37 @@ pub fn logs_file() -> RelayResult<fs::File> {
         .map_err(|err| RelayError::Fs(logs_path, err.to_string()))
 }
 
+/// Replaces template variables in content with their value.
+fn homepage_variables(content: &str) -> String {
+    content.replace("{{VERSION}}", env!("CARGO_PKG_VERSION"))
+}
+
 /// Returns the content of the homepage if the file exists, otherwise the
 /// default homepage
 pub fn homepage_content() -> String {
+    let default_page = include_str!("default-homepage.html");
     let homepage_path = pathes::homepage_file_path();
 
-    if homepage_path.exists()
-        && let Ok(content) = fs::read_to_string(&homepage_path)
-    {
-        content
-    } else {
-        include_str!("default-homepage.html").replace("{{VERSION}}", env!("CARGO_PKG_VERSION"))
+    if !homepage_path.exists() {
+        tracing::debug!(
+            "No custom home page in `{}`, using the default one",
+            homepage_path.display()
+        );
+        return homepage_variables(default_page);
+    }
+
+    match fs::read_to_string(&homepage_path) {
+        Ok(content) => {
+            tracing::info!("Using the custom home page: `{}`", homepage_path.display());
+            homepage_variables(&content)
+        }
+        Err(err) => {
+            tracing::error!(
+                "Failed to get the custom home page content from `{}`: {err}",
+                homepage_path.display()
+            );
+            homepage_variables(default_page)
+        }
     }
 }
 
