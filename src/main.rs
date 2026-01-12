@@ -1,4 +1,4 @@
-// n34-relay - A GRASP implementation
+// n34-relay - A nostr GRASP relay implementation
 // Copyright (C) 2025 Awiteb <a@4rs.nl>
 //
 // This program is free software: you can redistribute it and/or modify
