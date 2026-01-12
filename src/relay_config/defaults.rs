@@ -104,9 +104,8 @@ pub mod grasp {
 pub mod nip11 {
     #[inline]
     pub const fn supported_nips() -> &'static [u16] {
-        // add 17,59 in nostr@0.44.0
         // add 40,62 in nostr@0.45.0
-        &[1, 9, 13, 42, 50, 70, 77]
+        &[1, 9, 13, 17, 42, 50, 59, 70, 77]
     }
 
     #[inline]

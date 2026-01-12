@@ -96,6 +96,7 @@ pub async fn build_relay(
     let mut relay_builder = RelayBuilder::default()
         .addr(config.net.ip)
         .port(config.net.port)
+        .auth_dm(true)
         .min_pow(config.relay.min_pow)
         .rate_limit(RateLimit::from(config.ratelimit.clone()))
         .max_filter_limit(config.relay.max_limit.into())
