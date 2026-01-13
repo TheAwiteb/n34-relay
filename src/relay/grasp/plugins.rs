@@ -27,8 +27,6 @@ use nostr_database::NostrDatabase;
 use crate::{relay::plugins_manager::RelayPlugin, utils};
 
 /// Determines if a repository announcement event is valid.
-///
-/// Valid events must have a `d` tag, at least one relay, and one clone URL.
 pub struct ValidateRepoEvent;
 
 /// Checks if a repository is a GRASP repository and rejects it if not.
@@ -100,12 +98,14 @@ impl RelayPlugin for ValidateRepoEvent {
 
             let Some(repo_name) = event.tags.identifier() else {
                 return Some(Err(
-                    "The repository announcement mutst contains `d` tag".to_owned()
+                    "The repository announcement must contains `d` tag".to_owned()
                 ));
             };
 
             if repo_name.chars().count() > 30 {
-                return Some(Err("Repository name exceeds maximum length".to_owned()));
+                return Some(Err("Repository name exceeds maximum length of 30 \
+                                 characters"
+                    .to_owned()));
             }
 
             // Check if it's a valid name. All ascii and no whitespace
@@ -113,11 +113,10 @@ impl RelayPlugin for ValidateRepoEvent {
                 .chars()
                 .any(|c| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
             {
-                return Some(Err("Invalid repository name: must be ASCII alphanumeric, \
-                                 hyphens, or underscores"
+                return Some(Err("`{repo_name}` is invalid repository name: must be \
+                                 ASCII alphanumeric, hyphens, or underscores"
                     .to_owned()));
             }
-
 
             Some(Ok(()))
         })
@@ -159,18 +158,20 @@ impl RelayPlugin for GraspRepo {
                 .iter()
                 .any(|relay| utils::remove_proto(relay).starts_with(&self.domain))
             {
-                return Some(Err("This relay is not listed in the 'relays' tag of the \
-                                 announcement"
-                    .to_owned()));
+                return Some(Err(format!(
+                    "`{}` relay is not listed in the 'relays' tag of the announcement",
+                    self.domain
+                )));
             }
 
             if !clones
                 .iter()
                 .any(|clone_url| utils::remove_proto(clone_url) == repo_clone_url)
             {
-                return Some(Err("This relay does not match any URLs in the 'clone' \
-                                 tag of the announcement"
-                    .to_owned()));
+                return Some(Err(format!(
+                    "`{}` relay does not match any URLs in the 'clone' tag of the announcement",
+                    self.domain
+                )));
             }
 
             Some(Ok(()))
