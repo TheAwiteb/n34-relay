@@ -21,9 +21,8 @@ use axum::{
     http::HeaderValue,
     routing::{get, post},
 };
-use hyper::{Method, header};
 use tower::limit::ConcurrencyLimitLayer;
-use tower_http::{cors, timeout::TimeoutLayer};
+use tower_http::timeout::TimeoutLayer;
 
 use crate::relay_config::RelayConfig;
 
@@ -87,12 +86,6 @@ pub fn router(config: &RelayConfig) -> Router {
         "/objects/info/packs" => get(get_file_content::<true>)
         "/objects/info/{*rest}" => get(get_file_content::<false>)
         "/objects/pack/{pack}" => get(get_file_content::<true>)
-    )
-    .layer(
-        cors::CorsLayer::new()
-            .allow_origin(cors::Any)
-            .allow_methods([Method::GET, Method::POST])
-            .allow_headers([header::CONTENT_TYPE]),
     );
 
     if let Some(max_reqs) = config.grasp.max_reqs {

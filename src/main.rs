@@ -17,8 +17,10 @@
 use std::{net::SocketAddr, process::ExitCode, sync::Arc};
 
 use axum::Extension;
+use hyper::{Method, header};
 use tokio::signal;
 use tower_http::{
+    cors,
     decompression::RequestDecompressionLayer,
     trace::{DefaultMakeSpan, TraceLayer},
 };
@@ -112,7 +114,9 @@ async fn try_main() -> RelayResult<()> {
     tracing::debug!("Running relay with configuration: {config:#?}");
     tracing::info!("Relay is running at `{}`", n34_relay.url().await);
 
-    let mut app = axum::Router::new().route("/", axum::routing::any(endpoints::main_handler));
+    let mut app = axum::Router::new()
+        // main handler. GET and POST
+        .route("/", axum::routing::get(endpoints::main_handler).post(endpoints::main_handler));
 
     if config.grasp.enable {
         tracing::info!("Git server is running");
@@ -120,6 +124,17 @@ async fn try_main() -> RelayResult<()> {
     }
 
     app = app
+        // enable cross-origin access
+        .route(
+            "/",
+            axum::routing::options(|| async { hyper::StatusCode::NO_CONTENT }),
+        )
+        .layer(
+            cors::CorsLayer::new()
+                .allow_origin(cors::Any)
+                .allow_methods([Method::GET, Method::POST])
+                .allow_headers([header::CONTENT_TYPE]),
+        )
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(DefaultMakeSpan::default().include_headers(true)),
