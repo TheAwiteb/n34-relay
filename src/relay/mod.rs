@@ -24,10 +24,7 @@ use nostr_relay_builder::{
 };
 
 pub use self::{grpc_manager::GrpcError, rhai_manager::RhaiPluginsError};
-use crate::{
-    errors::{RelayError, RelayResult},
-    relay_config::RelayConfig,
-};
+use crate::relay_config::RelayConfig;
 
 /// A plugin to check the event size.
 mod event_size_plugin;
@@ -56,10 +53,7 @@ impl MiddlewareState {
 }
 
 /// Build a relay from the config
-pub async fn build_relay(
-    config: Arc<RelayConfig>,
-    relay_db: Arc<dyn NostrDatabase>,
-) -> RelayResult<LocalRelay> {
+pub async fn build_relay(config: Arc<RelayConfig>, relay_db: Arc<dyn NostrDatabase>) -> LocalRelay {
     let mut plugins_builder = plugins_manager::PluginsManagerBuilder::with_middlewares_state(
         Arc::new(MiddlewareState::new(Arc::clone(&config))),
     )
@@ -116,13 +110,5 @@ pub async fn build_relay(
         relay_builder = relay_builder.max_connections(max_connections)
     }
 
-    let relay = LocalRelay::new(relay_builder);
-
-    // Run the relay in a thread
-    relay
-        .run()
-        .await
-        .map_err(|err| RelayError::Relay(format!("Failed to run the relay: {err}")))?;
-
-    Ok(relay)
+    LocalRelay::new(relay_builder)
 }

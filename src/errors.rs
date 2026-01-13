@@ -39,6 +39,4 @@ pub enum RelayError {
     Fs(PathBuf, String),
     #[error("Config error: {0}")]
     Config(String),
-    #[error("Relay error: {0}")]
-    Relay(String),
 }
