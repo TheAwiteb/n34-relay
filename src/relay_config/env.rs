@@ -233,15 +233,23 @@ impl ConfigFromEnv<0> for RelayConfig {
 
 #[cfg(test)]
 mod test {
-    use std::env;
+    use std::env::{self, temp_dir};
 
     use nostr::key::PublicKey;
 
     use super::*;
     use crate::ext_traits::RwlockVecExt;
 
+    fn set_base_dir() {
+        unsafe {
+            env::set_var("N34_RELAY_BASE_DIR", temp_dir().join("n34-test"));
+        }
+    }
+
     #[test]
     fn core() {
+        set_base_dir();
+
         unsafe {
             env::set_var("N34_RELAY_NIP42", "yes");
             env::set_var("N34_RELAY_MAX_CONNECTIONS", "123");
@@ -258,6 +266,8 @@ mod test {
 
     #[test]
     fn array() {
+        set_base_dir();
+
         let npub1 =
             PublicKey::parse("npub1rzr6599lsp5fpy4qzytq6nccmpc09d8ekcc9vpemvereyuwp94qs0krtmz")
                 .unwrap();
@@ -285,6 +295,8 @@ mod test {
 
     #[test]
     fn nested() {
+        set_base_dir();
+
         unsafe {
             env::set_var("N34_RELAY_NET_IP", "0.0.0.0");
             env::set_var("N34_RELAY_NET_PORT", "8888");
