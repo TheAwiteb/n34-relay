@@ -72,7 +72,7 @@ macro_rules! git_router {
     ($($path:tt => $endpoint:expr)+) => {
             axum::Router::new()
         $(
-            .route(const { const_format::concatcp!("/{public_key}/{repo_name}.git", $path) }, $endpoint)
+            .route(const { const_format::concatcp!("/{public_key}/{repo_name}", $path) }, $endpoint)
         )+
     };
 }

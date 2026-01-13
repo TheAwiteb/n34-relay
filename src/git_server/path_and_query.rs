@@ -16,7 +16,7 @@
 
 use std::path::{Component, PathBuf};
 
-use axum::extract::FromRequestParts;
+use axum::{extract::FromRequestParts, http::request::Parts};
 use hyper::StatusCode;
 use nostr::key::PublicKey;
 
@@ -72,10 +72,7 @@ where
 {
     type Rejection = (StatusCode, &'static str);
 
-    async fn from_request_parts(
-        parts: &mut axum::http::request::Parts,
-        _state: &S,
-    ) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
         // Skip `/<npub>/repo.git/`
         let path = PathBuf::from(
             parts
@@ -105,5 +102,31 @@ where
         } else {
             Err((StatusCode::BAD_REQUEST, "Unknown path"))
         }
+    }
+}
+
+impl<S> FromRequestParts<S> for PublicKeyAndRepoPath
+where
+    S: Send + Sync,
+{
+    type Rejection = (StatusCode, String);
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        use axum::extract::Path;
+
+        let Path(mut pkey_and_repo) =
+            Path::<PublicKeyAndRepoPath>::from_request_parts(parts, state)
+                .await
+                .map_err(|err| (StatusCode::BAD_REQUEST, err.to_string()))?;
+
+        if pkey_and_repo.repo_name.ends_with(".git") {
+            pkey_and_repo.repo_name = pkey_and_repo.repo_name.trim_end_matches(".git").to_owned();
+            return Ok(pkey_and_repo);
+        }
+
+        Err((
+            StatusCode::BAD_REQUEST,
+            "The repository name must ends with `.git`".to_owned(),
+        ))
     }
 }

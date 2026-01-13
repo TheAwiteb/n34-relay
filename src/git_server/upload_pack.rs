@@ -19,7 +19,6 @@ use std::sync::Arc;
 use axum::{
     Extension,
     body::Bytes,
-    extract::Path,
     response::{IntoResponse, Response},
 };
 use hyper::StatusCode;
@@ -32,7 +31,7 @@ use crate::router_state::RouterState;
 /// Returns a successful response with the pack data or an appropriate error.
 pub async fn upload_pack(
     Extension(state): Extension<Arc<RouterState>>,
-    Path(params): Path<super::PublicKeyAndRepoPath>,
+    params: super::PublicKeyAndRepoPath,
     headers: hyper::HeaderMap,
     body: Bytes,
 ) -> Response {

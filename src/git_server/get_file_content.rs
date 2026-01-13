@@ -19,7 +19,6 @@ use std::sync::Arc;
 use axum::{
     Extension,
     body::Body,
-    extract::Path,
     http::HeaderValue,
     response::{IntoResponse, Response},
 };
@@ -32,7 +31,7 @@ use crate::{git_server::GitFilePath, router_state::RouterState};
 /// handles caching headers based on the `CACHE_HEADER` flag.
 pub async fn get_file_content<const CACHE_HEADER: bool>(
     Extension(state): Extension<Arc<RouterState>>,
-    Path(params): Path<super::PublicKeyAndRepoPath>,
+    params: super::PublicKeyAndRepoPath,
     GitFilePath(file_path): GitFilePath,
 ) -> Response {
     let Some(repo_path) = state.repo_path(&params.public_key, &params.repo_name) else {

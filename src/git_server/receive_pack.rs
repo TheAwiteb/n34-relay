@@ -19,7 +19,6 @@ use std::sync::Arc;
 use axum::{
     Extension,
     body::Bytes,
-    extract::Path,
     response::{IntoResponse, Response},
 };
 use hyper::StatusCode;
@@ -92,7 +91,7 @@ impl<'a> RefUpdatePkt<'a> {
 /// Returns a successful response with the pack data or an appropriate error.
 pub async fn receive_pack(
     Extension(state): Extension<Arc<RouterState>>,
-    Path(params): Path<super::PublicKeyAndRepoPath>,
+    params: super::PublicKeyAndRepoPath,
     body: Bytes,
 ) -> Response {
     let Some(repo_path) = state.repo_path(&params.public_key, &params.repo_name) else {

@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use axum::{
     Extension,
-    extract::{Path, Query},
+    extract::Query,
     response::{IntoResponse, Response},
 };
 use hyper::{HeaderMap, StatusCode};
@@ -31,7 +31,7 @@ use crate::router_state::RouterState;
 /// if the repository or service is not found.
 pub async fn info_refs(
     Extension(state): Extension<Arc<RouterState>>,
-    Path(params): Path<super::PublicKeyAndRepoPath>,
+    params: super::PublicKeyAndRepoPath,
     Query(ServiceQuery { service }): Query<ServiceQuery>,
     headers: HeaderMap,
 ) -> Response {
