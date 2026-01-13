@@ -41,6 +41,12 @@ impl<'a> GitCommand<'a> {
     /// Spawns a git process with the provided arguments.
     fn spawn_git(&self, args: &[&str], v2: bool) -> Option<Child> {
         let mut command = Command::new(self.git_path);
+        // from GRASP protocol:
+        // MUST include `allow-reachable-sha1-in-want` and
+        // `allow-tip-sha1-in-want` in advertisement and serve available oids.
+        command.args(["-c", "uploadpack.allowTipSHA1InWant=true"]);
+        command.args(["-c", "uploadpack.allowReachableSHA1InWant=true"]);
+
         command.args(args);
         command.stdin(Stdio::piped());
         command.stdout(Stdio::piped());
