@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use nostr::{
     event::{Event, EventId, Kind, TagKind, TagStandard},
-    filter::Filter,
+    filter::{Alphabet, Filter, SingleLetterTag},
     nips::{nip01::Coordinate, nip19::ToBech32},
     util::BoxedFuture,
 };
@@ -220,7 +220,8 @@ impl RelayPlugin for AcceptMention {
                 return Some(Ok(()));
             }
 
-            // Check if the event is tagged by a patch or an issue
+            // Check if the event is tagged by a patch or an issue. By either `e` tag or `q`
+            // tag
             if self
                 .db_contains(
                     Filter::new()
@@ -228,6 +229,13 @@ impl RelayPlugin for AcceptMention {
                         .event(event.id),
                 )
                 .await
+                || self
+                    .db_contains(
+                        Filter::new()
+                            .kinds([Kind::GitPatch, Kind::GitIssue])
+                            .custom_tag(SingleLetterTag::lowercase(Alphabet::Q), event.id),
+                    )
+                    .await
             {
                 return Some(Ok(()));
             }
