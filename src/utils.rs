@@ -16,6 +16,11 @@
 
 use std::fs;
 
+use nostr::{
+    event::{Event, TagKind, TagStandard},
+    key::PublicKey,
+};
+
 use crate::{
     errors::{RelayError, RelayResult},
     pathes,
@@ -97,4 +102,21 @@ pub fn remove_proto(str_url: &str) -> &str {
     } else {
         str_url
     }
+}
+
+/// Fetches the maintainers associated with the event. Returns an empty iterator
+/// if no maintainers are found.
+#[inline]
+pub fn get_maintainers(event: &Event) -> impl Iterator<Item = &PublicKey> {
+    event
+        .tags
+        .find_standardized(TagKind::Maintainers)
+        .map(|tag| {
+            if let TagStandard::GitMaintainers(pubkeys) = tag {
+                return pubkeys.as_slice();
+            }
+            unreachable!("TagKind::Maintainers")
+        })
+        .unwrap_or(&[])
+        .iter()
 }

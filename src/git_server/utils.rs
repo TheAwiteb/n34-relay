@@ -19,7 +19,7 @@ use std::sync::Arc;
 use axum::{body::Body, response::Response};
 use hyper::{HeaderMap, StatusCode};
 use nostr::{
-    event::{Event, Kind, TagKind, TagStandard},
+    event::{Event, Kind},
     filter::Filter,
 };
 use nostr_database::NostrDatabase;
@@ -99,24 +99,12 @@ pub async fn is_legal_push<'a>(
         );
     };
 
-    let maintainers = repo_announcement
-        .tags
-        .find_standardized(TagKind::Maintainers)
-        .map(|m| {
-            if let TagStandard::GitMaintainers(pubkeys) = m {
-                return pubkeys.as_slice();
-            }
-            unreachable!("TagKind::Maintainers")
-        })
-        .to_owned()
-        .unwrap_or(&[]);
-
     // Repo state event from the author or one of the maintainers
     let Some(repo_state) = db
         .query(
             Filter::new()
                 .author(repo.public_key)
-                .authors(maintainers.iter().copied())
+                .authors(crate::utils::get_maintainers(&repo_announcement).copied())
                 .identifier(&repo.repo_name)
                 .kind(Kind::RepoState),
         )

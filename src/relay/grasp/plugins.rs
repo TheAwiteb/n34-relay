@@ -40,6 +40,11 @@ pub struct AcceptMention {
     pub db: Arc<dyn NostrDatabase>,
 }
 
+/// Rejects the repository state announcement if we don't have the repository
+pub struct RejectRepoState {
+    pub db: Arc<dyn NostrDatabase>,
+}
+
 impl GraspRepo {
     /// Constructs a new [GraspRepo] plugin
     #[inline]
@@ -69,11 +74,19 @@ impl AcceptMention {
     }
 }
 
+impl RejectRepoState {
+    #[inline]
+    /// Constructs a new [RejectRepoState] plugin
+    pub fn new(db: Arc<dyn NostrDatabase>) -> Self {
+        Self { db }
+    }
+}
+
 impl RelayPlugin for ValidateRepoEvent {
     fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
         Box::pin(async {
             if event.kind != Kind::GitRepoAnnouncement {
-                return Some(Ok(()));
+                return None;
             }
 
             // At least one relay
@@ -127,7 +140,7 @@ impl RelayPlugin for GraspRepo {
     fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
         Box::pin(async {
             if event.kind != Kind::GitRepoAnnouncement {
-                return Some(Ok(()));
+                return None;
             }
 
             let repo_name = event
@@ -220,6 +233,60 @@ impl RelayPlugin for AcceptMention {
             }
 
             None
+        })
+    }
+}
+
+impl RelayPlugin for RejectRepoState {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+        Box::pin(async {
+            if event.kind != Kind::RepoState {
+                return None;
+            }
+
+            let Some(repo_name) = event.tags.find(TagKind::d()).and_then(|t| t.content()) else {
+                return Some(Err(
+                    "Invalid repository state announcement. No `d` tag".to_owned()
+                ));
+            };
+
+            if repo_name.chars().count() > 30 {
+                return Some(Err("Repository name exceeds maximum length of 30 \
+                                 characters"
+                    .to_owned()));
+            }
+
+            // Get the repositories with the same identifier
+            let events = match self
+                .db
+                .query(
+                    Filter::new()
+                        .kind(Kind::GitRepoAnnouncement)
+                        .identifier(repo_name)
+                        .limit(100),
+                )
+                .await
+            {
+                Ok(events) => events,
+                Err(err) => {
+                    tracing::error!("Database error: {err}");
+                    return Some(Err("Database error".to_owned()));
+                }
+            };
+
+            // Accept the state announcement if the repository state author is an author or
+            // a maintainer in any of the repositories
+            if events.iter().any(|repo_announcement| {
+                repo_announcement.pubkey == event.pubkey
+                    || utils::get_maintainers(repo_announcement)
+                        .any(|maintainer| maintainer == &event.pubkey)
+            }) {
+                Some(Ok(()))
+            } else {
+                Some(Err("You don't have a repository for this state \
+                          announcement in the relay."
+                    .to_owned()))
+            }
         })
     }
 }
