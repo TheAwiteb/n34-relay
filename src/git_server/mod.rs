@@ -39,7 +39,7 @@ mod receive_pack;
 /// Git upload pack endpoint
 mod upload_pack;
 /// Git utils
-mod utils;
+pub mod utils;
 
 use get_file_content::get_file_content;
 use info_refs::info_refs;

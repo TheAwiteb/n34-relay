@@ -63,10 +63,10 @@ pub fn git_receive_pack_error(message: &str) -> Response {
 
 /// Extract the refs from the repository state event
 #[inline]
-fn extract_refs(repo_state: &Event) -> impl Iterator<Item = (&str, &str)> {
+pub fn extract_refs(repo_state: &Event) -> impl Iterator<Item = (&str, &str)> {
     repo_state.tags.iter().filter_map(|tag| {
         let tag_kind = tag.as_slice().first()?.as_str();
-        if tag_kind.starts_with("refs/")
+        if (tag_kind.starts_with("refs/heads/") || tag_kind.starts_with("refs/tags/"))
             && let Some(commit_id) = tag.content()
         {
             return Some((tag_kind, commit_id));

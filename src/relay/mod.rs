@@ -80,9 +80,10 @@ pub async fn build_relay(config: Arc<RelayConfig>, relay_db: Arc<dyn NostrDataba
 
     if config.grasp.enable {
         plugins_builder = plugins_builder
-            .add_all(grasp::plugins::GraspRepo::new(&config.relay.domain))
+            .add_all(grasp::plugins::ValidateRepoState)
             .add_all(grasp::plugins::ValidateRepoEvent)
             .add_all(grasp::plugins::RejectRepoState::new(Arc::clone(&relay_db)))
+            .add_all(grasp::plugins::GraspRepo::new(&config.relay.domain))
             .add_any(grasp::plugins::AcceptMention::new(Arc::clone(&relay_db)))
             .add_middleware(grasp::middlewares::repo_creator);
     }

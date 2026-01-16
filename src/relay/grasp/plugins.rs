@@ -14,17 +14,17 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::sync::Arc;
+use std::{str::FromStr, sync::Arc};
 
 use nostr::{
-    event::{Event, EventId, Kind, TagKind, TagStandard},
+    event::{Event, EventId, Kind, Tag, TagKind, TagStandard},
     filter::{Alphabet, Filter, SingleLetterTag},
     nips::{nip01::Coordinate, nip19::ToBech32},
     util::BoxedFuture,
 };
 use nostr_database::NostrDatabase;
 
-use crate::{relay::plugins_manager::RelayPlugin, utils};
+use crate::{git_server::utils as git_utils, relay::plugins_manager::RelayPlugin, utils};
 
 /// Determines if a repository announcement event is valid.
 pub struct ValidateRepoEvent;
@@ -44,6 +44,11 @@ pub struct AcceptMention {
 pub struct RejectRepoState {
     pub db: Arc<dyn NostrDatabase>,
 }
+
+/// Checks if the repository state announcement is valid.
+/// This ensures the `d` tag is correct, `HEAD` is present, and the `HEAD` ref
+/// exists.
+pub struct ValidateRepoState;
 
 impl GraspRepo {
     /// Constructs a new [GraspRepo] plugin
@@ -251,6 +256,60 @@ impl RelayPlugin for AcceptMention {
     }
 }
 
+impl RelayPlugin for ValidateRepoState {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+        Box::pin(async {
+            if event.kind != Kind::RepoState {
+                return None;
+            }
+
+            let Some(repo_name) = event.tags.identifier() else {
+                return Some(Err(
+                    "Invalid repository state announcement. No `d` tag".to_owned()
+                ));
+            };
+
+            if event.tags.filter(TagKind::d()).count() > 1 {
+                return Some(Err("Invalid repository state announcement. More than one \
+                                 `d` tag"
+                    .to_owned()));
+            }
+
+            if repo_name.chars().count() > 30 {
+                return Some(Err("Repository name exceeds maximum length of 30 \
+                                 characters"
+                    .to_owned()));
+            }
+
+            let Some(mut head) = event.tags.find(TagKind::Head).and_then(Tag::content) else {
+                return Some(Err(
+                    "No `HEAD` tag in the repository state announcement".to_owned()
+                ));
+            };
+
+            if !head.starts_with("ref: refs/heads/") {
+                return Some(Err(
+                    "The `HEAD` tag must start with `ref: refs/heads/`".to_owned()
+                ));
+            }
+
+            head = head.trim_start_matches("ref: ").trim();
+
+            for (ref_name, commit) in git_utils::extract_refs(event) {
+                if nostr::hashes::sha1::Hash::from_str(commit).is_err() {
+                    return Some(Err(format!("`{ref_name}` has an invalid sha1 commit id")));
+                }
+            }
+
+            if !git_utils::extract_refs(event).any(|(ref_name, _)| ref_name == head) {
+                return Some(Err(format!("No ref for the head `{head}`")));
+            }
+
+            Some(Ok(()))
+        })
+    }
+}
+
 impl RelayPlugin for RejectRepoState {
     fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
         Box::pin(async {
@@ -258,17 +317,10 @@ impl RelayPlugin for RejectRepoState {
                 return None;
             }
 
-            let Some(repo_name) = event.tags.find(TagKind::d()).and_then(|t| t.content()) else {
-                return Some(Err(
-                    "Invalid repository state announcement. No `d` tag".to_owned()
-                ));
-            };
-
-            if repo_name.chars().count() > 30 {
-                return Some(Err("Repository name exceeds maximum length of 30 \
-                                 characters"
-                    .to_owned()));
-            }
+            let repo_name = event
+                .tags
+                .identifier()
+                .expect("Verified in ValidateRepoEvent");
 
             // Get the repositories with the same identifier
             let events = match self
