@@ -23,7 +23,7 @@ use base64::{
 };
 use hyper::{HeaderMap, Method};
 use nostr::{
-    event::{Event, Kind, TagKind},
+    event::{Event, Kind, Tag, TagKind},
     filter::Alphabet,
     key::PublicKey,
     util::JsonUtil,
@@ -104,7 +104,7 @@ pub fn get_payload_hash(
         event
             .tags
             .find(TagKind::single_letter(Alphabet::U, false))
-            .and_then(|tag| tag.content())
+            .and_then(Tag::content)
             .ok_or(ApiError::MissingRlayUrl)?,
     ) != state.config.relay.domain.as_str()
     {
@@ -114,7 +114,7 @@ pub fn get_payload_hash(
     if event
         .tags
         .find(TagKind::Method)
-        .and_then(|tag| tag.content())
+        .and_then(Tag::content)
         .ok_or(ApiError::MissingMethod)?
         != request_method.as_str()
     {
@@ -130,8 +130,9 @@ pub fn get_payload_hash(
         event
             .tags
             .find(TagKind::Payload)
-            .and_then(|tag| tag.content().map(|s| s.to_owned()))
-            .ok_or(ApiError::MissingPayloadHash)?,
+            .and_then(Tag::content)
+            .ok_or(ApiError::MissingPayloadHash)?
+            .to_owned(),
     ))
 }
 
