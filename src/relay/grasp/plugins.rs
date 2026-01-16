@@ -115,6 +115,12 @@ impl RelayPlugin for ValidateRepoEvent {
                 ));
             };
 
+            if event.tags.filter(TagKind::d()).count() > 1 {
+                return Some(Err(
+                    "More than one `d` tag in the repository announcement".to_owned()
+                ));
+            }
+
             if repo_name.chars().count() > 30 {
                 return Some(Err("Repository name exceeds maximum length of 30 \
                                  characters"
