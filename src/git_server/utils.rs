@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use axum::{body::Body, response::Response};
 use hyper::{HeaderMap, StatusCode};
@@ -24,7 +24,11 @@ use nostr::{
 };
 use nostr_database::NostrDatabase;
 
-use crate::git_server::{PublicKeyAndRepoPath, receive_pack::RefUpdatePkt};
+use crate::git_server::{PublicKeyAndRepoPath, ref_update_pkt_line::RefUpdatePkt};
+
+/// unpack-status = PKT-LINE("unpack" SP unpack-result)
+/// unpack-result = "ok" / error-msg
+const UNPACK_OK: &[u8] = b"unpack ok";
 
 /// Checks if the provided headers contain the `Git-Protocol: version=2` header.
 pub fn contains_git_v2(headers: &HeaderMap) -> bool {
@@ -33,26 +37,92 @@ pub fn contains_git_v2(headers: &HeaderMap) -> bool {
         .is_some_and(|value| value == "version=2")
 }
 
-/// Formats an error message using Git's pkt-line sideband protocol.
-/// This ensures the error is displayed to the user in their git client.
-fn git_error_response(message: &str) -> Vec<u8> {
+/// Add the data length before it. `{length}{data}`
+fn pkt_line(data: &[u8]) -> Vec<u8> {
+    let mut result = format!("{:04x}", data.len() + 4).into_bytes();
+    result.extend_from_slice(data);
+    result
+}
+
+/// Make a pkt_line with a side-band. `{length}{channel}pkt_line({data})`
+fn sideband_pkt_line(channel: u8, data: &[u8]) -> Vec<u8> {
+    let pktline = if data == b"0000" {
+        data
+    } else {
+        &pkt_line(data)
+    };
+
+    // 4 bytes for length + 1 byte for channel + pktline
+    let mut result = format!("{:04x}", pktline.len() + 5).into_bytes();
+    result.push(channel);
+    result.extend_from_slice(pktline);
+    result
+}
+
+/// Formats an error message using Git's pkt-line report-status.
+fn git_errors_response(
+    refs_errors: &HashMap<&str, &'static str>,
+    all_refs: &[RefUpdatePkt],
+    capabilities: &str,
+) -> Vec<u8> {
     let mut response = Vec::new();
+    let caps_contains = |cap| capabilities.split(" ").any(|c| c == cap);
+    let use_sideband = caps_contains("side-band-64k") || caps_contains("side-band");
 
-    // Format error for sideband 3 (error channel)
-    // Sideband format: pkt-line with first byte being the band number
-    let error_msg = format!("\x03error: {}\n", message);
-    let pkt_line = format!("{:04x}{}", error_msg.len() + 4, error_msg);
-    response.extend_from_slice(pkt_line.as_bytes());
+    // report-status = unpack-status
+    //                 1*(command-status)
+    //                 flush-pkt
+    if caps_contains("report-status") || caps_contains("report-status-v2") {
+        // command-status = command-ok / command-fail
+        // command-ok     = PKT-LINE("ok" SP refname)
+        // command-fail   = PKT-LINE("ng" SP refname SP error-msg)
+        let ng_line = |ref_name, msg| format!("ng {ref_name} {msg}");
+        let ok_line = |ref_name| format!("ok {ref_name}");
 
-    // End with flush packet
-    response.extend_from_slice(b"0000");
-
+        if use_sideband {
+            response.extend_from_slice(&sideband_pkt_line(1, UNPACK_OK));
+            for ref_update in all_refs {
+                if let Some(err) = refs_errors.get(ref_update.ref_name) {
+                    response.extend_from_slice(&sideband_pkt_line(
+                        1,
+                        ng_line(&ref_update.ref_name, err).as_bytes(),
+                    ));
+                } else {
+                    response.extend_from_slice(&sideband_pkt_line(
+                        1,
+                        ok_line(ref_update.ref_name).as_bytes(),
+                    ));
+                }
+            }
+            // side-band flush-pkt
+            response.extend_from_slice(&sideband_pkt_line(1, b"0000"));
+            // flush-pkt
+            response.extend_from_slice(b"0000");
+        } else {
+            response.extend_from_slice(&pkt_line(UNPACK_OK));
+            for ref_update in all_refs {
+                if let Some(err) = refs_errors.get(ref_update.ref_name) {
+                    response.extend_from_slice(&pkt_line(
+                        ng_line(&ref_update.ref_name, err).as_bytes(),
+                    ));
+                } else {
+                    response.extend_from_slice(&pkt_line(ok_line(ref_update.ref_name).as_bytes()));
+                }
+            }
+            // flush-pkt
+            response.extend_from_slice(b"0000");
+        }
+    }
     response
 }
 
 /// Creates an error response that Git clients will display to users.
-pub fn git_receive_pack_error(message: &str) -> Response {
-    let body = git_error_response(message);
+pub fn git_receive_pack_error(
+    refs_errors: &HashMap<&str, &'static str>,
+    all_refs: &[RefUpdatePkt],
+    capabilities: &str,
+) -> Response {
+    let body = git_errors_response(refs_errors, all_refs, capabilities);
 
     Response::builder()
         .status(StatusCode::OK)
@@ -78,7 +148,7 @@ pub fn extract_refs(repo_state: &Event) -> impl Iterator<Item = (&str, &str)> {
 /// Check if the push should be continue, if not return the error message
 pub async fn is_legal_push<'a>(
     ref_update: &RefUpdatePkt<'a>,
-    db: Arc<dyn NostrDatabase>,
+    db: &Arc<dyn NostrDatabase>,
     repo: &PublicKeyAndRepoPath,
 ) -> Result<(), &'static str> {
     // Repo announcement from the author
@@ -120,20 +190,24 @@ pub async fn is_legal_push<'a>(
 
     // Return an error if the ref is not found and the operation is not a delete
     if ref_commit.is_none() && !ref_update.is_delete() {
-        return Err("Reference not found. Ensure the ref exists before updating.");
+        return Err(
+            "Reference not found. The reference must exist in the repository state to update it",
+        );
     }
 
     // Return an error if attempting to delete a ref that is still present in the
     // repository state
     if ref_commit.is_some() && ref_update.is_delete() {
-        return Err("Cannot delete a ref that is currently in the repository state.");
+        return Err("Cannot delete reference: it still exists in the repository state");
     }
 
     // Return an error if the ref's current commit doesn't match the new commit
     if let Some(commit) = ref_commit
         && commit != ref_update.new_commit
     {
-        return Err("The new commit does not match the repository state. Update the state first.");
+        return Err(
+            "Commit mismatch: the new commit doesn't match the repository state for this reference",
+        );
     }
 
     // Accept if:

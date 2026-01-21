@@ -36,6 +36,8 @@ mod info_refs;
 mod path_and_query;
 /// Git receive pack endpoint
 mod receive_pack;
+/// Parses the ref update packet lines
+pub mod ref_update_pkt_line;
 /// Git upload pack endpoint
 mod upload_pack;
 /// Git utils

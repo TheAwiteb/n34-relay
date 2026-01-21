@@ -70,10 +70,7 @@ impl<'a> GraspGitCommand<'a> {
         )
         .await
         .map_err(|_| GraspGitError::GitTimeout(args.iter().map(ToString::to_string).collect()))?
-        .map_err(|err| {
-            dbg!(&err);
-            GraspGitError::from(err)
-        })
+        .map_err(GraspGitError::from)
     }
 
     /// Initializes a new bare Git repository.

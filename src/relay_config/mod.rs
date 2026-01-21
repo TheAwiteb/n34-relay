@@ -242,7 +242,7 @@ pub struct CoreConfig {
     /// The domain of the relay, excluding the protocol. Example: 'example.com'
     /// or 'relay.example.net'.
     #[serde(default)]
-    pub domain:           String,
+    pub domain:           String, // TODO: Check that it's without a protocol
     /// Whether NIP42 authentication is required. Default is `false`.
     #[serde(default = "defaults::relay::nip42")]
     pub nip42:            bool,
