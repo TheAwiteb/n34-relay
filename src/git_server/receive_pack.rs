@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::{collections::HashMap, sync::Arc};
+use std::sync::Arc;
 
 use axum::{
     Extension,
@@ -54,13 +54,14 @@ pub async fn receive_pack(
         .iter()
         .find_map(|ref_update| ref_update.capabilities)
         .unwrap_or_default();
-    let mut refs_errors = HashMap::with_capacity(ref_updates.capacity());
 
-    for ref_update in &ref_updates {
-        if let Err(err_msg) = utils::is_legal_push(ref_update, &state.database, &params).await {
-            refs_errors.insert(ref_update.ref_name, err_msg);
+    let refs_errors = match utils::is_legal_push(&ref_updates, &state.database, &params).await {
+        Ok(refs) => refs,
+        Err((status_code, err)) => {
+            tracing::error!(err = %err, "Failed to check the ref updates");
+            return (status_code, err).into_response();
         }
-    }
+    };
 
     if !refs_errors.is_empty() {
         return utils::git_receive_pack_error(&refs_errors, &ref_updates, capabilities);

@@ -145,47 +145,9 @@ pub fn extract_refs(repo_state: &Event) -> impl Iterator<Item = (&str, &str)> {
     })
 }
 
-/// Check if the push should be continue, if not return the error message
-pub async fn is_legal_push<'a>(
-    ref_update: &RefUpdatePkt<'a>,
-    db: &Arc<dyn NostrDatabase>,
-    repo: &PublicKeyAndRepoPath,
-) -> Result<(), &'static str> {
-    // Repo announcement from the author
-    let Some(repo_announcement) = db
-        .query(
-            Filter::new()
-                .author(repo.public_key)
-                .identifier(&repo.repo_name)
-                .kind(Kind::GitRepoAnnouncement),
-        )
-        .await
-        .map_err(|_| "Database error. Try to push later :(")?
-        .first_owned()
-    else {
-        return Err(
-            "No repository announcement found. It should be there but it's not. Broadcast it \
-             please :)",
-        );
-    };
-
-    // Repo state event from the author or one of the maintainers
-    let Some(repo_state) = db
-        .query(
-            Filter::new()
-                .author(repo.public_key)
-                .authors(crate::utils::get_maintainers(&repo_announcement).copied())
-                .identifier(&repo.repo_name)
-                .kind(Kind::RepoState),
-        )
-        .await
-        .map_err(|_| "Database error. Try to push later :(")?
-        .first_owned()
-    else {
-        return Err("No repository state announcements found. Broadcast it to the relay first");
-    };
-
-    let ref_commit = extract_refs(&repo_state)
+/// Check if the ref match with the repository state
+pub fn check_ref_update(ref_update: &RefUpdatePkt, repo_state: &Event) -> Result<(), &'static str> {
+    let ref_commit = extract_refs(repo_state)
         .find_map(|(name, commit)| (ref_update.ref_name == name).then_some(commit));
 
     // Return an error if the ref is not found and the operation is not a delete
@@ -214,4 +176,68 @@ pub async fn is_legal_push<'a>(
     // - ref is not found the the commit is delete
     // - ref is found and match the new commit
     Ok(())
+}
+
+/// Check if the push should be continue, if not return the error message
+pub async fn is_legal_push<'a>(
+    ref_updates: &[RefUpdatePkt<'a>],
+    db: &Arc<dyn NostrDatabase>,
+    repo: &PublicKeyAndRepoPath,
+) -> Result<HashMap<&'a str, &'static str>, (StatusCode, &'static str)> {
+    // Repo announcement from the author
+    let Some(repo_announcement) = db
+        .query(
+            Filter::new()
+                .author(repo.public_key)
+                .identifier(&repo.repo_name)
+                .kind(Kind::GitRepoAnnouncement),
+        )
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Database error. Try to push later :(",
+            )
+        })?
+        .first_owned()
+    else {
+        return Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "No repository announcement found. It should be there but it's not. Broadcast it \
+             please :)",
+        ));
+    };
+
+    // Repo state event from the author or one of the maintainers
+    let Some(repo_state) = db
+        .query(
+            Filter::new()
+                .author(repo.public_key)
+                .authors(crate::utils::get_maintainers(&repo_announcement).copied())
+                .identifier(&repo.repo_name)
+                .kind(Kind::RepoState),
+        )
+        .await
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Database error. Try to push later :(",
+            )
+        })?
+        .first_owned()
+    else {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "No repository state announcements found. Broadcast it to the relay first",
+        ));
+    };
+
+    Ok(ref_updates
+        .iter()
+        .filter_map(|ref_update| {
+            check_ref_update(ref_update, &repo_state)
+                .err()
+                .map(|err| (ref_update.ref_name, err))
+        })
+        .collect())
 }
