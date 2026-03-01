@@ -17,8 +17,13 @@
 use std::{fmt, net::SocketAddr, sync::Arc};
 
 use either::Either;
-use nostr::{event::Event, filter::Filter, util::BoxedFuture};
-use nostr_relay_builder::builder::{PolicyResult, QueryPolicy, WritePolicy};
+use nostr::{event::Event, filter::Filter, message::MachineReadablePrefix, util::BoxedFuture};
+use nostr_relay_builder::builder::{
+    QueryPolicy,
+    QueryPolicyResult,
+    WritePolicy,
+    WritePolicyResult,
+};
 
 /// Middleware function type
 type MiddlewareFn<S> = for<'a> fn(Either<&'a Filter, &'a Event>, S) -> BoxedFuture<'a, ()>;
@@ -168,12 +173,12 @@ where
         &'a self,
         event: &'a Event,
         addr: &'a SocketAddr,
-    ) -> BoxedFuture<'a, PolicyResult> {
+    ) -> BoxedFuture<'a, WritePolicyResult> {
         Box::pin(async {
             // All of the `all-plugins` must accept the event
             for plugin in self.all_plugins.as_ref() {
                 if let Some(Err(reject_msg)) = plugin.check_event(event).await {
-                    return PolicyResult::Reject(reject_msg);
+                    return WritePolicyResult::reject(MachineReadablePrefix::Blocked, reject_msg);
                 }
             }
 
@@ -196,13 +201,14 @@ where
 
                 // If there is a message, there is no plugin accept the event
                 if let Some(msg) = reject_msg {
-                    return PolicyResult::Reject(msg);
+                    return WritePolicyResult::reject(MachineReadablePrefix::Blocked, msg);
                 }
             }
 
             for manager in self.plugins_managers.as_ref() {
-                if let PolicyResult::Reject(msg) = manager.admit_event(event, addr).await {
-                    return PolicyResult::Reject(msg);
+                match manager.admit_event(event, addr).await {
+                    WritePolicyResult::Accept => {}
+                    reject => return reject,
                 }
             }
 
@@ -215,7 +221,7 @@ where
             )
             .await;
 
-            PolicyResult::Accept
+            WritePolicyResult::Accept
         })
     }
 }
@@ -228,12 +234,12 @@ where
         &'a self,
         query: &'a Filter,
         addr: &'a SocketAddr,
-    ) -> BoxedFuture<'a, PolicyResult> {
+    ) -> BoxedFuture<'a, QueryPolicyResult> {
         Box::pin(async {
             // All of the `all-plugins` must accept the query
             for plugin in self.all_plugins.as_ref() {
                 if let Some(Err(reject_msg)) = plugin.check_query(query).await {
-                    return PolicyResult::Reject(reject_msg);
+                    return QueryPolicyResult::reject(MachineReadablePrefix::Blocked, reject_msg);
                 }
             }
 
@@ -256,13 +262,14 @@ where
 
                 // If there is a message, there is no plugin accept the query
                 if let Some(msg) = reject_msg {
-                    return PolicyResult::Reject(msg);
+                    return QueryPolicyResult::reject(MachineReadablePrefix::Blocked, msg);
                 }
             }
 
             for manager in self.plugins_managers.as_ref() {
-                if let PolicyResult::Reject(msg) = manager.admit_query(query, addr).await {
-                    return PolicyResult::Reject(msg);
+                match manager.admit_query(query, addr).await {
+                    QueryPolicyResult::Accept => {}
+                    reject => return reject,
                 }
             }
 
@@ -275,7 +282,7 @@ where
             )
             .await;
 
-            PolicyResult::Accept
+            QueryPolicyResult::Accept
         })
     }
 }

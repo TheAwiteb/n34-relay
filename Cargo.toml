@@ -44,37 +44,56 @@ tower-http = { version = "0.6.6", features = [
 ] }
 
 axum               = { version = "0.8.6", features = ["http2", "ws"] }
+base64             = "0.22.1"
+chrono             = "0.4.42"
 config             = { version = "0.15.15", default-features = false, features = ["toml"] }
-nostr              = { version = "0.44.2", default-features = false, features = ["std"] }
+const_format       = "0.2.34"
+convert_case       = "0.8.0"
+easy-ext           = "1.0.2"
+either             = "1.15.0"
+flume              = "0.11.1"
+futures            = "0.3.31"
+hyper              = "1.7.0"
+hyper-util         = "0.1.17"
 parking_lot        = { version = "0.12.5", features = ["serde"] }
+prost              = "0.14.1"
 serde              = { version = "1.0.219", features = ["rc"] }
+serde_json         = "1.0.145"
+serde_with         = "3.15.0"
+sha1               = "0.10.6"
+sha2               = "0.10.9"
 strum              = { version = "0.27.2", features = ["derive"] }
+thiserror          = "2.0.16"
 tokio-util         = { version = "0.7.17", features = ["io"] }
+toml               = "0.9.5"
+tonic-prost        = "0.14.2"
 tower              = { version = "0.5.2", features = ["limit"] }
+tracing            = "0.1.41"
 tracing-subscriber = { version = "0.3.20", features = ["env-filter"] }
 
-base64              = "0.22.1"
-chrono              = "0.4.42"
-const_format        = "0.2.34"
-convert_case        = "0.8.0"
-easy-ext            = "1.0.2"
-either              = "1.15.0"
-flume               = "0.11.1"
-futures             = "0.3.31"
-hyper               = "1.7.0"
-hyper-util          = "0.1.17"
-nostr-database      = "0.44.0"
-nostr-lmdb          = "0.44.0"
-nostr-relay-builder = "0.44.0"
-prost               = "0.14.1"
-serde_json          = "1.0.145"
-serde_with          = "3.15.0"
-sha1                = "0.10.6"
-sha2                = "0.10.9"
-thiserror           = "2.0.16"
-toml                = "0.9.5"
-tonic-prost         = "0.14.2"
-tracing             = "0.1.41"
+  # We frequently switch between stable and unstable versions; this will make the
+  # process easier.
+  [dependencies.nostr]
+  default-features = false
+  features         = ["std"]
+  git              = "https://git.4rs.nl/mirrors/nostr.git"
+  rev              = "27a1947d3"
+  # version          = "0.45.0"
+  [dependencies.nostr-database]
+  default-features = false
+  git              = "https://git.4rs.nl/mirrors/nostr.git"
+  rev              = "27a1947d3"
+  # version          = "0.45.0"
+  [dependencies.nostr-lmdb]
+  default-features = false
+  git              = "https://git.4rs.nl/mirrors/nostr.git"
+  rev              = "27a1947d3"
+  # version          = "0.45.0"
+  [dependencies.nostr-relay-builder]
+  default-features = false
+  git              = "https://git.4rs.nl/mirrors/nostr.git"
+  rev              = "27a1947d3"
+  # version          = "0.45.0"
 
 [build-dependencies]
 tonic-prost-build = "0.14.2"

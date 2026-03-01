@@ -107,7 +107,7 @@ async fn shutdown_signal() {
 async fn try_main() -> RelayResult<()> {
     setup_logs()?;
     let config = Arc::new(RelayConfig::reload()?);
-    let relay_db = config.get_relay_db()?;
+    let relay_db = config.get_relay_db().await?;
     let n34_relay = Arc::new(relay::build_relay(Arc::clone(&config), Arc::clone(&relay_db)).await);
     let addr = SocketAddr::new(config.net.ip, config.net.port);
 

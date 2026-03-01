@@ -19,8 +19,8 @@ use std::sync::Arc;
 use nostr_database::NostrDatabase;
 use nostr_relay_builder::{
     LocalRelay,
-    RelayBuilder,
-    builder::{RateLimit, RelayBuilderNip42, RelayBuilderNip42Mode},
+
+    builder::{LocalRelayBuilderNip42, RateLimit},
 };
 
 pub use self::{grpc_manager::GrpcError, rhai_manager::RhaiPluginsError};
@@ -89,7 +89,7 @@ pub async fn build_relay(config: Arc<RelayConfig>, relay_db: Arc<dyn NostrDataba
     }
 
     let plugins = plugins_builder.build();
-    let mut relay_builder = RelayBuilder::default()
+    let mut relay_builder = LocalRelay::builder()
         .addr(config.net.ip)
         .port(config.net.port)
         .auth_dm(true)
@@ -103,14 +103,12 @@ pub async fn build_relay(config: Arc<RelayConfig>, relay_db: Arc<dyn NostrDataba
         .query_policy(plugins);
 
     if config.relay.nip42 {
-        relay_builder = relay_builder.nip42(RelayBuilderNip42 {
-            mode: RelayBuilderNip42Mode::Both,
-        })
+        relay_builder = relay_builder.nip42(LocalRelayBuilderNip42::read_and_write());
     }
 
     if let Some(max_connections) = config.relay.max_connections {
         relay_builder = relay_builder.max_connections(max_connections)
     }
 
-    LocalRelay::new(relay_builder)
+    relay_builder.build()
 }

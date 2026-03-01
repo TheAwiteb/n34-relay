@@ -15,8 +15,13 @@
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
 use either::Either;
-use nostr::{event::Event, filter::Filter, util::BoxedFuture};
-use nostr_relay_builder::builder::{PolicyResult, QueryPolicy, WritePolicy};
+use nostr::{event::Event, filter::Filter, message::MachineReadablePrefix, util::BoxedFuture};
+use nostr_relay_builder::builder::{
+    QueryPolicy,
+    QueryPolicyResult,
+    WritePolicy,
+    WritePolicyResult,
+};
 use tokio::sync::oneshot;
 
 use crate::relay::plugins_manager::PluginsManagerTrait;
@@ -84,12 +89,12 @@ impl WritePolicy for PluginCaller {
         &'a self,
         event: &'a Event,
         _: &'a std::net::SocketAddr,
-    ) -> BoxedFuture<'a, PolicyResult> {
+    ) -> BoxedFuture<'a, WritePolicyResult> {
         Box::pin(async move {
             if let Err(reject_msg) = self.call_write(event).await {
-                return PolicyResult::Reject(reject_msg);
+                return WritePolicyResult::reject(MachineReadablePrefix::Blocked, reject_msg);
             }
-            PolicyResult::Accept
+            WritePolicyResult::Accept
         })
     }
 }
@@ -99,12 +104,12 @@ impl QueryPolicy for PluginCaller {
         &'a self,
         query: &'a Filter,
         _: &'a std::net::SocketAddr,
-    ) -> BoxedFuture<'a, PolicyResult> {
+    ) -> BoxedFuture<'a, QueryPolicyResult> {
         Box::pin(async move {
             if let Err(reject_msg) = self.call_query(query).await {
-                return PolicyResult::Reject(reject_msg);
+                return QueryPolicyResult::reject(MachineReadablePrefix::Blocked, reject_msg);
             }
-            PolicyResult::Accept
+            QueryPolicyResult::Accept
         })
     }
 }

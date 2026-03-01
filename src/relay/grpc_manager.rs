@@ -17,8 +17,13 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use either::Either;
-use nostr::{event::Event, filter::Filter, util::BoxedFuture};
-use nostr_relay_builder::builder::{PolicyResult, QueryPolicy, WritePolicy};
+use nostr::{event::Event, filter::Filter, message::MachineReadablePrefix, util::BoxedFuture};
+use nostr_relay_builder::builder::{
+    QueryPolicy,
+    QueryPolicyResult,
+    WritePolicy,
+    WritePolicyResult,
+};
 use tonic::transport::Channel;
 
 use self::plugins_api::{
@@ -320,16 +325,16 @@ impl WritePolicy for GrpcPluginsManager {
         &'a self,
         event: &'a Event,
         _: &'a std::net::SocketAddr,
-    ) -> BoxedFuture<'a, PolicyResult> {
+    ) -> BoxedFuture<'a, WritePolicyResult> {
         Box::pin(async {
             for service in self.services.iter() {
                 if let Err(reject_msg) = service.run_write_plugins(event).await {
                     tracing::debug!(service_url = %service.uri, "event rejected: {}", event.id);
-                    return PolicyResult::Reject(reject_msg);
+                    return WritePolicyResult::reject(MachineReadablePrefix::Blocked, reject_msg);
                 }
             }
 
-            PolicyResult::Accept
+            WritePolicyResult::Accept
         })
     }
 }
@@ -339,16 +344,16 @@ impl QueryPolicy for GrpcPluginsManager {
         &'a self,
         query: &'a Filter,
         _: &'a std::net::SocketAddr,
-    ) -> BoxedFuture<'a, PolicyResult> {
+    ) -> BoxedFuture<'a, QueryPolicyResult> {
         Box::pin(async move {
             for service in self.services.iter() {
                 if let Err(reject_msg) = service.run_query_plugins(query).await {
                     tracing::debug!(service_url = %service.uri, "query rejected: {query:?}");
-                    return PolicyResult::Reject(reject_msg);
+                    return QueryPolicyResult::reject(MachineReadablePrefix::Blocked, reject_msg);
                 }
             }
 
-            PolicyResult::Accept
+            QueryPolicyResult::Accept
         })
     }
 }

@@ -346,14 +346,15 @@ impl RelayConfig {
     }
 
     /// Retrieves the database instance based on the configuration.
-    pub fn get_relay_db(&self) -> RelayResult<Arc<dyn nostr_database::NostrDatabase>> {
+    pub async fn get_relay_db(&self) -> RelayResult<Arc<dyn nostr_database::NostrDatabase>> {
         // TODO: Support sqlite
         Ok(Arc::new(
             nostr_lmdb::NostrLmdbBuilder::new(&self.lmdb.dir)
                 .map_size(self.lmdb.map_size)
                 .max_readers(self.lmdb.max_readers)
                 .additional_dbs(self.lmdb.additional_dbs)
-                .build()?,
+                .build()
+                .await?,
         ))
     }
 }
