@@ -120,3 +120,9 @@ pub fn get_maintainers(event: &Event) -> impl Iterator<Item = &PublicKey> {
         .unwrap_or(&[])
         .iter()
 }
+
+/// Validates that a string is a valid 40-character hex SHA-1 OID.
+#[inline]
+pub fn is_valid_sha1(s: &str) -> bool {
+    s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit())
+}

@@ -14,17 +14,24 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::{str::FromStr, sync::Arc};
+use std::sync::Arc;
 
 use nostr::{
     event::{Event, EventId, Kind, Tag, TagKind, TagStandard},
     filter::{Alphabet, Filter, SingleLetterTag},
+    message::MachineReadablePrefix,
     nips::{nip01::Coordinate, nip19::ToBech32},
     util::BoxedFuture,
 };
 use nostr_database::NostrDatabase;
+use nostr_relay_builder::builder::WritePolicyResult;
 
-use crate::{git_server::utils as git_utils, relay::plugins_manager::RelayPlugin, utils};
+use crate::{
+    ext_traits::WritePolicyResultExt,
+    git_server::utils as git_utils,
+    relay::plugins_manager::RelayPlugin,
+    utils,
+};
 
 /// Determines if a repository announcement event is valid.
 pub struct ValidateRepoEvent;
@@ -88,7 +95,7 @@ impl RejectRepoState {
 }
 
 impl RelayPlugin for ValidateRepoEvent {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<WritePolicyResult>> {
         Box::pin(async {
             if event.kind != Kind::GitRepoAnnouncement {
                 return None;
@@ -100,7 +107,9 @@ impl RelayPlugin for ValidateRepoEvent {
                 .find(TagKind::Relays)
                 .is_none_or(|relays| relays.content().is_none())
             {
-                return Some(Err("No relays in the repository announcement".to_owned()));
+                return Some(WritePolicyResult::blocked_reject(
+                    "No relays in the repository announcement",
+                ));
             }
 
             // At least one clone url
@@ -109,27 +118,27 @@ impl RelayPlugin for ValidateRepoEvent {
                 .find(TagKind::Clone)
                 .is_none_or(|clones| clones.content().is_none())
             {
-                return Some(Err(
-                    "No clone urls in the repository announcement".to_owned()
+                return Some(WritePolicyResult::blocked_reject(
+                    "No clone urls in the repository announcement",
+                ));
+            }
+
+            if event.tags.filter(TagKind::d()).count() > 1 {
+                return Some(WritePolicyResult::blocked_reject(
+                    "More than one `d` tag in the repository announcement",
                 ));
             }
 
             let Some(repo_name) = event.tags.identifier() else {
-                return Some(Err(
-                    "The repository announcement must contains `d` tag".to_owned()
+                return Some(WritePolicyResult::blocked_reject(
+                    "The repository announcement must contains `d` tag",
                 ));
             };
 
-            if event.tags.filter(TagKind::d()).count() > 1 {
-                return Some(Err(
-                    "More than one `d` tag in the repository announcement".to_owned()
-                ));
-            }
-
             if repo_name.chars().count() > 30 {
-                return Some(Err("Repository name exceeds maximum length of 30 \
-                                 characters"
-                    .to_owned()));
+                return Some(WritePolicyResult::blocked_reject(
+                    "Repository name exceeds maximum length of 30 characters",
+                ));
             }
 
             // Check if it's a valid name. All ascii and no whitespace
@@ -137,18 +146,19 @@ impl RelayPlugin for ValidateRepoEvent {
                 .chars()
                 .any(|c| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
             {
-                return Some(Err("`{repo_name}` is invalid repository name: must be \
-                                 ASCII alphanumeric, hyphens, or underscores"
-                    .to_owned()));
+                return Some(WritePolicyResult::blocked_reject(format!(
+                    "Invalid repository name '{repo_name}'. Repository names can only contain \
+                     ASCII letters, numbers, hyphens (-), and underscores (_)."
+                )));
             }
 
-            Some(Ok(()))
+            Some(WritePolicyResult::Accept)
         })
     }
 }
 
 impl RelayPlugin for GraspRepo {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<WritePolicyResult>> {
         Box::pin(async {
             if event.kind != Kind::GitRepoAnnouncement {
                 return None;
@@ -158,7 +168,6 @@ impl RelayPlugin for GraspRepo {
                 .tags
                 .identifier()
                 .expect("Verified in ValidateRepoEvent");
-
 
             let relays = event
                 .tags
@@ -182,7 +191,7 @@ impl RelayPlugin for GraspRepo {
                 .iter()
                 .any(|relay| utils::remove_proto(relay).starts_with(&self.domain))
             {
-                return Some(Err(format!(
+                return Some(WritePolicyResult::blocked_reject(format!(
                     "`{}` relay is not listed in the 'relays' tag of the announcement",
                     self.domain
                 )));
@@ -192,19 +201,19 @@ impl RelayPlugin for GraspRepo {
                 .iter()
                 .any(|clone_url| utils::remove_proto(clone_url) == repo_clone_url)
             {
-                return Some(Err(format!(
+                return Some(WritePolicyResult::blocked_reject(format!(
                     "`{}` relay does not match any URLs in the 'clone' tag of the announcement",
                     self.domain
                 )));
             }
 
-            Some(Ok(()))
+            Some(WritePolicyResult::Accept)
         })
     }
 }
 
 impl RelayPlugin for AcceptMention {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<WritePolicyResult>> {
         Box::pin(async {
             // from GRASP protocol:
             // "MUST accept other events that tag, or are tagged by, either:
@@ -216,7 +225,7 @@ impl RelayPlugin for AcceptMention {
                 .db_contains(Filter::new().coordinates(repos_coordinate(event)))
                 .await
             {
-                return Some(Ok(()));
+                return Some(WritePolicyResult::Accept);
             }
 
             // Check if the event tag a patch or an issue
@@ -228,7 +237,7 @@ impl RelayPlugin for AcceptMention {
                 )
                 .await
             {
-                return Some(Ok(()));
+                return Some(WritePolicyResult::Accept);
             }
 
             // Check if the event is tagged by a patch or an issue. By either `e` tag or `q`
@@ -248,7 +257,7 @@ impl RelayPlugin for AcceptMention {
                     )
                     .await
             {
-                return Some(Ok(()));
+                return Some(WritePolicyResult::Accept);
             }
 
             None
@@ -257,61 +266,64 @@ impl RelayPlugin for AcceptMention {
 }
 
 impl RelayPlugin for ValidateRepoState {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<WritePolicyResult>> {
         Box::pin(async {
             if event.kind != Kind::RepoState {
                 return None;
             }
 
+            if event.tags.filter(TagKind::d()).count() > 1 {
+                return Some(WritePolicyResult::blocked_reject(
+                    "Invalid repository state announcement. More than one `d` tag",
+                ));
+            }
+
             let Some(repo_name) = event.tags.identifier() else {
-                return Some(Err(
-                    "Invalid repository state announcement. No `d` tag".to_owned()
+                return Some(WritePolicyResult::blocked_reject(
+                    "Invalid repository state announcement. No `d` tag",
                 ));
             };
 
-            if event.tags.filter(TagKind::d()).count() > 1 {
-                return Some(Err("Invalid repository state announcement. More than one \
-                                 `d` tag"
-                    .to_owned()));
-            }
-
             if repo_name.chars().count() > 30 {
-                return Some(Err("Repository name exceeds maximum length of 30 \
-                                 characters"
-                    .to_owned()));
+                return Some(WritePolicyResult::blocked_reject(
+                    "Repository name exceeds maximum length of 30 characters",
+                ));
             }
 
             let Some(mut head) = event.tags.find(TagKind::Head).and_then(Tag::content) else {
-                return Some(Err(
-                    "No `HEAD` tag in the repository state announcement".to_owned()
+                return Some(WritePolicyResult::blocked_reject(
+                    "No `HEAD` tag in the repository state announcement",
                 ));
             };
 
             if !head.starts_with("ref: refs/heads/") {
-                return Some(Err(
-                    "The `HEAD` tag must start with `ref: refs/heads/`".to_owned()
+                return Some(WritePolicyResult::blocked_reject(
+                    "The `HEAD` tag must start with `ref: refs/heads/`",
                 ));
             }
 
-            head = head.trim_start_matches("ref: ").trim();
-
             for (ref_name, commit) in git_utils::extract_refs(event) {
-                if nostr::hashes::sha1::Hash::from_str(commit).is_err() {
-                    return Some(Err(format!("`{ref_name}` has an invalid sha1 commit id")));
+                if !utils::is_valid_sha1(commit) {
+                    return Some(WritePolicyResult::blocked_reject(format!(
+                        "`{ref_name}` has an invalid sha1 commit id"
+                    )));
                 }
             }
 
+            head = head.trim_start_matches("ref: ").trim();
             if !git_utils::extract_refs(event).any(|(ref_name, _)| ref_name == head) {
-                return Some(Err(format!("No ref for the head `{head}`")));
+                return Some(WritePolicyResult::blocked_reject(format!(
+                    "No ref for the head `{head}`"
+                )));
             }
 
-            Some(Ok(()))
+            Some(WritePolicyResult::Accept)
         })
     }
 }
 
 impl RelayPlugin for RejectRepoState {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<WritePolicyResult>> {
         Box::pin(async {
             if event.kind != Kind::RepoState {
                 return None;
@@ -320,7 +332,7 @@ impl RelayPlugin for RejectRepoState {
             let repo_name = event
                 .tags
                 .identifier()
-                .expect("Verified in ValidateRepoEvent");
+                .expect("Verified in ValidateRepoState");
 
             // Get the repositories with the same identifier
             let events = match self
@@ -336,7 +348,10 @@ impl RelayPlugin for RejectRepoState {
                 Ok(events) => events,
                 Err(err) => {
                     tracing::error!("Database error: {err}");
-                    return Some(Err("Database error".to_owned()));
+                    return Some(WritePolicyResult::reject(
+                        MachineReadablePrefix::Error,
+                        "Database error",
+                    ));
                 }
             };
 
@@ -347,11 +362,11 @@ impl RelayPlugin for RejectRepoState {
                     || utils::get_maintainers(repo_announcement)
                         .any(|maintainer| maintainer == &event.pubkey)
             }) {
-                Some(Ok(()))
+                Some(WritePolicyResult::Accept)
             } else {
-                Some(Err("You don't have a repository for this state \
-                          announcement in the relay."
-                    .to_owned()))
+                Some(WritePolicyResult::blocked_reject(
+                    "You don't have a repository for this state announcement in the relay.",
+                ))
             }
         })
     }

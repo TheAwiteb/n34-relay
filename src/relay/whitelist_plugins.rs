@@ -21,9 +21,13 @@ use nostr::{
     key::PublicKey,
     util::BoxedFuture,
 };
+use nostr_relay_builder::builder::WritePolicyResult;
 use parking_lot::RwLock;
 
-use crate::{ext_traits::RwlockVecExt, relay::plugins_manager::RelayPlugin};
+use crate::{
+    ext_traits::{RwlockVecExt, WritePolicyResultExt},
+    relay::plugins_manager::RelayPlugin,
+};
 
 type ArcRwVec<T> = Arc<RwLock<Vec<T>>>;
 
@@ -62,61 +66,67 @@ pub struct KindBlacklist(
 );
 
 impl RelayPlugin for PubKeyBlacklist {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<WritePolicyResult>> {
         Box::pin(async {
             if self.0.contains(&event.pubkey) {
-                return Some(Err("this public key is blacklisted".to_owned()));
+                return Some(WritePolicyResult::blocked_reject(
+                    "this public key is blacklisted",
+                ));
             }
-            Some(Ok(()))
+            Some(WritePolicyResult::Accept)
         })
     }
 }
 
 impl RelayPlugin for PubKeyWhiteList {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<WritePolicyResult>> {
         Box::pin(async {
             if self.0.is_empty() || self.0.contains(&event.pubkey) {
-                return Some(Ok(()));
+                return Some(WritePolicyResult::Accept);
             }
-            Some(Err("this public key is not whitelisted".to_owned()))
+            Some(WritePolicyResult::blocked_reject(
+                "this public key is not whitelisted",
+            ))
         })
     }
 }
 
 impl RelayPlugin for MentionedPubKey {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<WritePolicyResult>> {
         Box::pin(async {
             let whitelist_lock = self.0.read();
 
             if whitelist_lock.is_empty()
                 || public_keys(&event.tags).any(|p| whitelist_lock.contains(p))
             {
-                return Some(Ok(()));
+                return Some(WritePolicyResult::Accept);
             }
 
-            Some(Err("this public key is not whitelisted".to_owned()))
+            Some(WritePolicyResult::blocked_reject(
+                "this public key is not whitelisted",
+            ))
         })
     }
 }
 
 impl RelayPlugin for KindWhitelist {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<WritePolicyResult>> {
         Box::pin(async {
             if self.0.is_empty() || self.0.contains(&event.kind) {
-                return Some(Ok(()));
+                return Some(WritePolicyResult::Accept);
             }
-            Some(Err("not allowed event kind".to_owned()))
+            Some(WritePolicyResult::blocked_reject("not allowed event kind"))
         })
     }
 }
 
 impl RelayPlugin for KindBlacklist {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<WritePolicyResult>> {
         Box::pin(async {
             if !self.0.contains(&event.kind) {
-                return Some(Ok(()));
+                return Some(WritePolicyResult::Accept);
             }
-            Some(Err("event kind is blocked".to_owned()))
+            Some(WritePolicyResult::blocked_reject("event kind is blocked"))
         })
     }
 }

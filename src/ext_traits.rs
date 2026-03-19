@@ -14,13 +14,15 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 use axum::http::HeaderValue;
 use hyper::{
     HeaderMap,
     header::{self, AsHeaderName},
 };
+use nostr::message::MachineReadablePrefix;
+use nostr_relay_builder::builder::WritePolicyResult;
 use parking_lot::RwLock;
 
 /// Extension trait for managing a shared list of things
@@ -90,5 +92,18 @@ pub impl &HeaderMap<HeaderValue> {
     /// Checks if the provided headers indicate a NIP-11 request
     fn is_nip11_req(&self) -> bool {
         self.is_contains(header::ACCEPT, Self::NOSTR_JSON_MIME)
+    }
+}
+
+/// Extension trait for [WritePolicyResult]
+#[easy_ext::ext(WritePolicyResultExt)]
+pub impl WritePolicyResult {
+    /// Reject result with `Blocked` prefix
+    #[inline]
+    fn blocked_reject<S>(msg: S) -> Self
+    where
+        S: Into<Cow<'static, str>>,
+    {
+        WritePolicyResult::reject(MachineReadablePrefix::Blocked, msg)
     }
 }

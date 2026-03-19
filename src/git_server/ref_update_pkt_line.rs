@@ -14,6 +14,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
+use crate::utils;
+
 /// The null/zero SHA-1 hash indicating deletion or non-existence.
 const NULL_OID: &str = "0000000000000000000000000000000000000000";
 
@@ -52,10 +54,10 @@ impl<'a> RefUpdatePkt<'a> {
         };
 
         // Validate OIDs
-        if !is_valid_oid(old_commit) {
+        if !utils::is_valid_sha1(old_commit) {
             return Err("Invalid old commit hash");
         }
-        if !is_valid_oid(new_commit) {
+        if !utils::is_valid_sha1(new_commit) {
             return Err("Invalid new commit hash");
         }
 
@@ -86,12 +88,6 @@ impl<'a> RefUpdatePkt<'a> {
     pub fn is_create(&self) -> bool {
         self.old_commit == NULL_OID
     }
-}
-
-/// Validates that a string is a valid 40-character hex SHA-1 OID.
-#[inline]
-fn is_valid_oid(s: &str) -> bool {
-    s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit())
 }
 
 /// Parses the 4-byte hex length prefix of a pkt-line.
@@ -171,8 +167,8 @@ pub fn parse_pkt_lines<'a>(body: &'a [u8]) -> Result<Vec<RefUpdatePkt<'a>>, &'st
         };
         let mut parts = pkt_str.split(' ');
 
-        if is_valid_oid(parts.next().unwrap_or_default())
-            && is_valid_oid(parts.next().unwrap_or_default())
+        if utils::is_valid_sha1(parts.next().unwrap_or_default())
+            && utils::is_valid_sha1(parts.next().unwrap_or_default())
         {
             // it looks like a command
             ref_updates.push(RefUpdatePkt::parse(pkt)?);

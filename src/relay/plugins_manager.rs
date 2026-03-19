@@ -17,7 +17,7 @@
 use std::{fmt, net::SocketAddr, sync::Arc};
 
 use either::Either;
-use nostr::{event::Event, filter::Filter, message::MachineReadablePrefix, util::BoxedFuture};
+use nostr::{event::Event, filter::Filter, util::BoxedFuture};
 use nostr_relay_builder::builder::{
     QueryPolicy,
     QueryPolicyResult,
@@ -78,18 +78,21 @@ where
 
 /// Plugin interface for validating relay events and queries
 pub trait RelayPlugin: Send + Sync {
-    /// Returns `Ok(())` if the event should be accepted, or `None` if no
-    /// implementation exists.
-    fn check_event<'a>(&'a self, _event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+    /// Determines whether the event should be accepted or rejected.
+    ///
+    /// Returns `Some(WritePolicyResult)` to accept or reject, or `None` to take
+    /// no action.
+    #[allow(unused_variables)]
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<WritePolicyResult>> {
         Box::pin(async { None })
     }
 
-    /// Returns `Ok(())` if the query should be accepted, or `None` if no
-    /// implementation exists.
-    fn check_query<'a>(
-        &'a self,
-        _query: &'a Filter,
-    ) -> BoxedFuture<'a, Option<Result<(), String>>> {
+    /// Determines whether the query should be processed or not.
+    ///
+    /// Returns `Some(QueryPolicyResult)` to process or reject the query, or
+    /// `None` to take no action.
+    #[allow(unused_variables)]
+    fn check_query<'a>(&'a self, query: &'a Filter) -> BoxedFuture<'a, Option<QueryPolicyResult>> {
         Box::pin(async { None })
     }
 }
@@ -165,6 +168,57 @@ where
     }
 }
 
+impl<S> PluginsManager<S>
+where
+    S: Clone + Send + Sync,
+{
+    /// Returns the first reject if no plugin accepted the event.
+    #[inline(always)]
+    async fn check_write_any_plugins(&self, event: &Event) -> Option<WritePolicyResult> {
+        let mut first_reject = None;
+
+        for plugin in self.any_plugins.as_ref() {
+            match plugin.check_event(event).await {
+                Some(WritePolicyResult::Accept) => {
+                    // If one plugin accept the event, set the rejection to `None`
+                    // and exit the for-loop
+                    first_reject = None;
+                    break;
+                }
+                Some(reject) if first_reject.is_none() => first_reject = Some(reject),
+                // For subsequent rejections, we don't need to store them
+                _ => {}
+            }
+        }
+
+        // If there is a rejection, there is no plugin accept the event
+        first_reject
+    }
+
+    /// Returns the first reject if no plugin accepted the query.
+    #[inline(always)]
+    async fn check_query_any_plugins(&self, query: &Filter) -> Option<QueryPolicyResult> {
+        let mut first_reject = None;
+
+        for plugin in self.any_plugins.as_ref() {
+            match plugin.check_query(query).await {
+                Some(QueryPolicyResult::Accept) => {
+                    // If one plugin accept the query, set the rejection to `None`
+                    // and exit the for-loop
+                    first_reject = None;
+                    break;
+                }
+                Some(reject) if first_reject.is_none() => first_reject = Some(reject),
+                // For subsequent rejections, we don't need to store them
+                _ => {}
+            }
+        }
+
+        // If there is a rejection, there is no plugin accept the query
+        first_reject
+    }
+}
+
 impl<S> WritePolicy for PluginsManager<S>
 where
     S: Clone + Send + Sync,
@@ -177,38 +231,23 @@ where
         Box::pin(async {
             // All of the `all-plugins` must accept the event
             for plugin in self.all_plugins.as_ref() {
-                if let Some(Err(reject_msg)) = plugin.check_event(event).await {
-                    return WritePolicyResult::reject(MachineReadablePrefix::Blocked, reject_msg);
+                // Return the first reject
+                if let Some(reject @ WritePolicyResult::Reject { .. }) =
+                    plugin.check_event(event).await
+                {
+                    return reject;
                 }
             }
 
-            if !self.any_plugins.is_empty() {
-                // One of the `any-plugins` must accept the event
-                let mut reject_msg = None;
-                for plugin in self.any_plugins.as_ref() {
-                    match plugin.check_event(event).await {
-                        Some(Ok(_)) => {
-                            // If one plugin accept the event, set the rejection message to `None`
-                            // and exit the for-loop
-                            reject_msg = None;
-                            break;
-                        }
-                        Some(Err(msg)) if reject_msg.is_none() => reject_msg = Some(msg),
-                        // For subsequent rejections, we don't need to store the message
-                        _ => {}
-                    }
-                }
-
-                // If there is a message, there is no plugin accept the event
-                if let Some(msg) = reject_msg {
-                    return WritePolicyResult::reject(MachineReadablePrefix::Blocked, msg);
-                }
+            if let Some(reject_result) = self.check_write_any_plugins(event).await {
+                return reject_result;
             }
 
             for manager in self.plugins_managers.as_ref() {
-                match manager.admit_event(event, addr).await {
-                    WritePolicyResult::Accept => {}
-                    reject => return reject,
+                if let reject @ WritePolicyResult::Reject { .. } =
+                    manager.admit_event(event, addr).await
+                {
+                    return reject;
                 }
             }
 
@@ -238,38 +277,23 @@ where
         Box::pin(async {
             // All of the `all-plugins` must accept the query
             for plugin in self.all_plugins.as_ref() {
-                if let Some(Err(reject_msg)) = plugin.check_query(query).await {
-                    return QueryPolicyResult::reject(MachineReadablePrefix::Blocked, reject_msg);
+                // Return the first reject
+                if let Some(reject @ QueryPolicyResult::Reject { .. }) =
+                    plugin.check_query(query).await
+                {
+                    return reject;
                 }
             }
 
-            if !self.any_plugins.is_empty() {
-                // One of the `any-plugins` must accept the query
-                let mut reject_msg = None;
-                for plugin in self.any_plugins.as_ref() {
-                    match plugin.check_query(query).await {
-                        Some(Ok(_)) => {
-                            // If one plugin accept the query, set the rejection message to `None`
-                            // and exit the for-loop
-                            reject_msg = None;
-                            break;
-                        }
-                        Some(Err(msg)) if reject_msg.is_none() => reject_msg = Some(msg),
-                        // For subsequent rejections, we don't need to store the message
-                        _ => {}
-                    }
-                }
-
-                // If there is a message, there is no plugin accept the query
-                if let Some(msg) = reject_msg {
-                    return QueryPolicyResult::reject(MachineReadablePrefix::Blocked, msg);
-                }
+            if let Some(reject) = self.check_query_any_plugins(query).await {
+                return reject;
             }
 
             for manager in self.plugins_managers.as_ref() {
-                match manager.admit_query(query, addr).await {
-                    QueryPolicyResult::Accept => {}
-                    reject => return reject,
+                if let reject @ QueryPolicyResult::Reject { .. } =
+                    manager.admit_query(query, addr).await
+                {
+                    return reject;
                 }
             }
 

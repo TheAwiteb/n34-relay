@@ -14,7 +14,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use nostr::{event::Event, util::BoxedFuture};
+use nostr::{event::Event, message::MachineReadablePrefix, util::BoxedFuture};
+use nostr_relay_builder::builder::WritePolicyResult;
 
 use crate::relay::plugins_manager::RelayPlugin;
 
@@ -23,28 +24,28 @@ use crate::relay::plugins_manager::RelayPlugin;
 pub struct EventSizePlugin(pub usize);
 
 impl RelayPlugin for EventSizePlugin {
-    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<Result<(), String>>> {
+    fn check_event<'a>(&'a self, event: &'a Event) -> BoxedFuture<'a, Option<WritePolicyResult>> {
         Box::pin(async move {
-            let tag_sizes: Option<usize> = event.tags.iter().try_fold(0usize, |acc, tag| {
-                acc.checked_add(
-                    tag.as_slice()
-                        .iter()
-                        .try_fold(0usize, |acc, v| acc.checked_add(v.len()))?,
-                )
-            });
+            let event_size = event
+                .tags
+                .iter()
+                .flat_map(|t| t.as_slice())
+                .fold(0, |acc: usize, tag_content| {
+                    acc.saturating_add(tag_content.len())
+                })
+                .saturating_add(event.content.len());
 
-            let total_size = tag_sizes.and_then(|ts| ts.checked_add(event.content.len()));
-
-            match total_size {
-                Some(size) if size > self.0 => {
-                    Some(Err(format!(
-                        "event size {} is larger than maximum allowed {}",
-                        size, self.0
-                    )))
-                }
-                Some(_) => Some(Ok(())),
-                None => Some(Err("the event size calculation overflowed".to_string())),
+            if event_size > self.0 {
+                return Some(WritePolicyResult::reject(
+                    MachineReadablePrefix::Blocked,
+                    format!(
+                        "event size {event_size} is larger than maximum allowed {}",
+                        self.0
+                    ),
+                ));
             }
+
+            None
         })
     }
 }
