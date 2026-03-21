@@ -104,8 +104,12 @@ pub mod grasp {
 pub mod nip11 {
     #[inline]
     pub const fn supported_nips() -> &'static [u16] {
-        // add 40,62 in nostr@0.45.0
-        &[1, 9, 13, 17, 42, 50, 59, 70, 77]
+        &[1, 9, 13, 17, 40, 42, 50, 59, 62, 70, 77]
+    }
+
+    #[inline]
+    pub const fn supported_grasps() -> &'static [&'static str] {
+        &["GRASP-01"]
     }
 
     #[inline]
@@ -228,9 +232,10 @@ impl Default for super::Nip11Config {
             terms_of_service: Option::None,
             limitation:       super::Nip11Limitation::default(),
 
-            supported_nips: supported_nips(),
-            software:       software(),
-            version:        version(),
+            supported_nips:   supported_nips(),
+            supported_grasps: supported_grasps(),
+            software:         software(),
+            version:          version(),
         }
     }
 }

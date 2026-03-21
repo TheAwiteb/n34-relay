@@ -131,21 +131,28 @@ pub struct Nip11Config {
         skip_serializing_if = "ser_for_toml",
         default = "defaults::nip11::supported_nips"
     )]
-    pub supported_nips: &'static [u16],
+    pub supported_nips:   &'static [u16],
+    /// List of supported GRASPs
+    #[serde(
+        skip_deserializing,
+        skip_serializing_if = "ser_for_toml",
+        default = "defaults::nip11::supported_grasps"
+    )]
+    pub supported_grasps: &'static [&'static str],
     /// Name of the relay's software.
     #[serde(
         skip_deserializing,
         skip_serializing_if = "ser_for_toml",
         default = "defaults::nip11::software"
     )]
-    pub software:       &'static str,
+    pub software:         &'static str,
     /// Version of the relay's software.
     #[serde(
         skip_deserializing,
         skip_serializing_if = "ser_for_toml",
         default = "defaults::nip11::version"
     )]
-    pub version:        &'static str,
+    pub version:          &'static str,
 }
 
 // TODO: Add `max_event_tags` and `max_content_length`
