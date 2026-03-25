@@ -32,7 +32,9 @@
 
           nativeBuildInputs = [
             (lib.hiPrio rust-bin.nightly."2026-02-21".rustfmt)
-            rust-bin.stable.latest.default
+            (rust-bin.stable.latest.default.override {
+              extensions = [ "llvm-tools-preview" ];
+            })
             rust-analyzer
           ];
 
