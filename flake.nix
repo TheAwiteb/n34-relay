@@ -22,7 +22,6 @@
       {
         devShells.default = mkShell {
           packages = [
-            cargo-msrv
             git-cliff
             just
             nushell
@@ -31,9 +30,12 @@
           ];
 
           nativeBuildInputs = [
-            (lib.hiPrio rust-bin.nightly."2026-02-21".rustfmt)
-            (rust-bin.stable.latest.default.override {
-              extensions = [ "llvm-tools-preview" ];
+            (rust-bin.nightly.latest.default.override {
+              extensions = [
+                "llvm-tools-preview"
+                "rust-src"
+              ];
+              targets = [ "wasm32-unknown-unknown" ];
             })
             rust-analyzer
           ];
