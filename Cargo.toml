@@ -77,22 +77,23 @@ tracing-subscriber = { version = "0.3.20", features = ["env-filter"] }
   default-features = false
   features         = ["std"]
   git              = "https://git.4rs.nl/mirrors/nostr.git"
-  rev              = "27a1947d3"
+  rev              = "f9ee89e9865d10a22b06cbc087bc50f1b73a6460"
+  # version          = "0.45.0"
+  [dependencies.nostr-sdk]
+  default-features = false
+  features         = ["rustls-tls-webpki-roots", "ring", "local-relay"]
+  git              = "https://git.4rs.nl/mirrors/nostr.git"
+  rev              = "f9ee89e9865d10a22b06cbc087bc50f1b73a6460"
   # version          = "0.45.0"
   [dependencies.nostr-database]
   default-features = false
   git              = "https://git.4rs.nl/mirrors/nostr.git"
-  rev              = "27a1947d3"
+  rev              = "f9ee89e9865d10a22b06cbc087bc50f1b73a6460"
   # version          = "0.45.0"
   [dependencies.nostr-lmdb]
   default-features = false
   git              = "https://git.4rs.nl/mirrors/nostr.git"
-  rev              = "27a1947d3"
-  # version          = "0.45.0"
-  [dependencies.nostr-relay-builder]
-  default-features = false
-  git              = "https://git.4rs.nl/mirrors/nostr.git"
-  rev              = "27a1947d3"
+  rev              = "f9ee89e9865d10a22b06cbc087bc50f1b73a6460"
   # version          = "0.45.0"
 
 [build-dependencies]
