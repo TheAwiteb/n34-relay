@@ -16,8 +16,6 @@
 
 use std::path::PathBuf;
 
-use nostr_database::DatabaseError;
-
 use crate::relay::GrpcError;
 use crate::relay::RhaiPluginsError;
 
@@ -30,7 +28,7 @@ pub enum RelayError {
     #[error("IO Error: {0}")]
     Io(#[from] std::io::Error),
     #[error("Database error: {0}")]
-    Database(#[from] DatabaseError),
+    Database(#[from] nostr_database::error::Error),
     #[error("gRPC initialization error: {0}")]
     Grpc(#[from] GrpcError),
     #[error("Rhai error: {0}")]

@@ -21,8 +21,12 @@ use hyper::{
     HeaderMap,
     header::{self, AsHeaderName},
 };
-use nostr::message::MachineReadablePrefix;
-use nostr_relay_builder::builder::WritePolicyResult;
+use nostr::{
+    filter::{Alphabet, Filter, SingleLetterTag},
+    message::MachineReadablePrefix,
+    nips::nip01::Coordinate,
+};
+use nostr_sdk::local_relay::WritePolicyResult;
 use parking_lot::RwLock;
 
 /// Extension trait for managing a shared list of things
@@ -105,5 +109,20 @@ pub impl WritePolicyResult {
         S: Into<Cow<'static, str>>,
     {
         WritePolicyResult::reject(MachineReadablePrefix::Blocked, msg)
+    }
+}
+
+/// Extension trait for [Filter]
+#[easy_ext::ext(FilterExt)]
+pub impl Filter {
+    #[inline]
+    fn owned_coordinates<I>(self, coordinates: I) -> Self
+    where
+        I: IntoIterator<Item = Coordinate>,
+    {
+        self.custom_tags(
+            SingleLetterTag::lowercase(Alphabet::A),
+            coordinates.into_iter().map(|c| c.to_string()),
+        )
     }
 }

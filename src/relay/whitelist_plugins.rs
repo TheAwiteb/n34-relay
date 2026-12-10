@@ -17,16 +17,16 @@
 use std::sync::Arc;
 
 use nostr::{
-    event::{Event, Kind, TagStandard, Tags},
+    event::{Event, Kind, Tags},
     key::PublicKey,
-    util::BoxedFuture,
+    nips::nip01::Nip01Tag,
 };
-use nostr_relay_builder::builder::WritePolicyResult;
+use nostr_sdk::local_relay::WritePolicyResult;
 use parking_lot::RwLock;
 
 use crate::{
     ext_traits::{RwlockVecExt, WritePolicyResultExt},
-    relay::plugins_manager::RelayPlugin,
+    relay::plugins_manager::{BoxedFuture, RelayPlugin},
 };
 
 type ArcRwVec<T> = Arc<RwLock<Vec<T>>>;
@@ -97,7 +97,7 @@ impl RelayPlugin for MentionedPubKey {
             let whitelist_lock = self.0.read();
 
             if whitelist_lock.is_empty()
-                || public_keys(&event.tags).any(|p| whitelist_lock.contains(p))
+                || public_keys(&event.tags).any(|p| whitelist_lock.contains(&p))
             {
                 return Some(WritePolicyResult::Accept);
             }
@@ -133,13 +133,11 @@ impl RelayPlugin for KindBlacklist {
 
 /// Returns all the public keys in the tags
 #[inline]
-fn public_keys(tags: &Tags) -> impl Iterator<Item = &PublicKey> {
-    tags.iter().filter_map(|tag| {
-        match tag.as_standardized()? {
-            TagStandard::PublicKey { public_key, .. } => Some(public_key),
-            TagStandard::PublicKeyReport(pkey, ..) => Some(pkey),
-            TagStandard::Coordinate { coordinate, .. } => Some(&coordinate.public_key),
+fn public_keys(tags: &Tags) -> impl Iterator<Item = PublicKey> {
+    tags.public_keys().chain(tags.iter().filter_map(|tag| {
+        match Nip01Tag::try_from(tag).ok()? {
+            Nip01Tag::Coordinate { coordinate, .. } => Some(coordinate.public_key),
             _ => None,
         }
-    })
+    }))
 }

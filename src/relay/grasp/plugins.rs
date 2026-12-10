@@ -17,19 +17,21 @@
 use std::sync::Arc;
 
 use nostr::{
-    event::{Event, EventId, Kind, Tag, TagKind, TagStandard},
+    event::{Event, EventId, Kind, TagCodec},
     filter::{Alphabet, Filter, SingleLetterTag},
     message::MachineReadablePrefix,
-    nips::{nip01::Coordinate, nip19::ToBech32},
-    util::BoxedFuture,
+    nips::{
+        nip01::{Coordinate, Nip01Tag},
+        nip19::ToBech32,
+        nip34::Nip34Tag,
+    },
 };
 use nostr_database::NostrDatabase;
-use nostr_relay_builder::builder::WritePolicyResult;
+use nostr_sdk::local_relay::WritePolicyResult;
 
 use crate::{
-    ext_traits::WritePolicyResultExt,
-    git_server::utils as git_utils,
-    relay::plugins_manager::RelayPlugin,
+    ext_traits::{FilterExt, WritePolicyResultExt},
+    relay::plugins_manager::{BoxedFuture, RelayPlugin},
     utils,
 };
 
@@ -102,28 +104,27 @@ impl RelayPlugin for ValidateRepoEvent {
             }
 
             // At least one relay
-            if event
-                .tags
-                .find(TagKind::Relays)
-                .is_none_or(|relays| relays.content().is_none())
+            if utils::find_first_tag(&event.tags, crate::smatch!(Nip34Tag::Relays))
+                .as_ref()
+                .is_none_or(Vec::is_empty)
             {
                 return Some(WritePolicyResult::blocked_reject(
                     "No relays in the repository announcement",
                 ));
             }
 
+
             // At least one clone url
-            if event
-                .tags
-                .find(TagKind::Clone)
-                .is_none_or(|clones| clones.content().is_none())
+            if utils::find_first_tag(&event.tags, crate::smatch!(Nip34Tag::Clone))
+                .as_ref()
+                .is_none_or(Vec::is_empty)
             {
                 return Some(WritePolicyResult::blocked_reject(
                     "No clone urls in the repository announcement",
                 ));
             }
 
-            if event.tags.filter(TagKind::d()).count() > 1 {
+            if event.tags.iter().filter(|t| t.kind() == "d").count() > 1 {
                 return Some(WritePolicyResult::blocked_reject(
                     "More than one `d` tag in the repository announcement",
                 ));
@@ -169,16 +170,10 @@ impl RelayPlugin for GraspRepo {
                 .identifier()
                 .expect("Verified in ValidateRepoEvent");
 
-            let relays = event
-                .tags
-                .find(TagKind::Relays)
-                .map(|t| &t.as_slice()[1..])
+            let relays = utils::find_first_tag(&event.tags, crate::smatch!(Nip34Tag::Relays))
                 .expect("Verified in ValidateRepoEvent");
 
-            let clones = event
-                .tags
-                .find(TagKind::Clone)
-                .map(|t| &t.as_slice()[1..])
+            let clones = utils::find_first_tag(&event.tags, crate::smatch!(Nip34Tag::Clone))
                 .expect("Verified in ValidateRepoEvent");
 
             let repo_clone_url = format!(
@@ -189,7 +184,7 @@ impl RelayPlugin for GraspRepo {
 
             if !relays
                 .iter()
-                .any(|relay| utils::remove_proto(relay).starts_with(&self.domain))
+                .any(|relay| relay.host().is_some_and(|d| d.to_string() == self.domain))
             {
                 return Some(WritePolicyResult::blocked_reject(format!(
                     "`{}` relay is not listed in the 'relays' tag of the announcement",
@@ -197,9 +192,10 @@ impl RelayPlugin for GraspRepo {
                 )));
             }
 
+            // TODO: Use `url::Url` when the domain is `url::Host`
             if !clones
                 .iter()
-                .any(|clone_url| utils::remove_proto(clone_url) == repo_clone_url)
+                .any(|clone_url| utils::remove_proto(clone_url.as_str()) == repo_clone_url)
             {
                 return Some(WritePolicyResult::blocked_reject(format!(
                     "`{}` relay does not match any URLs in the 'clone' tag of the announcement",
@@ -222,7 +218,7 @@ impl RelayPlugin for AcceptMention {
 
             // Check if the event tag a repository announcement
             if self
-                .db_contains(Filter::new().coordinates(repos_coordinate(event)))
+                .db_contains(Filter::new().owned_coordinates(repos_coordinate(event)))
                 .await
             {
                 return Some(WritePolicyResult::Accept);
@@ -272,7 +268,7 @@ impl RelayPlugin for ValidateRepoState {
                 return None;
             }
 
-            if event.tags.filter(TagKind::d()).count() > 1 {
+            if event.tags.iter().filter(|t| t.kind() == "d").count() > 1 {
                 return Some(WritePolicyResult::blocked_reject(
                     "Invalid repository state announcement. More than one `d` tag",
                 ));
@@ -290,30 +286,50 @@ impl RelayPlugin for ValidateRepoState {
                 ));
             }
 
-            let Some(mut head) = event.tags.find(TagKind::Head).and_then(Tag::content) else {
+            // Get the head branch
+            let Some(head_branch) =
+                utils::find_first_tag(&event.tags, crate::smatch!(Nip34Tag::Head))
+            else {
                 return Some(WritePolicyResult::blocked_reject(
                     "No `HEAD` tag in the repository state announcement",
                 ));
             };
 
-            if !head.starts_with("ref: refs/heads/") {
+            // Make sure only one `HEAD` tag in the event
+            if event.tags.iter().filter(|tag| tag.kind() == "HEAD").count() > 1 {
                 return Some(WritePolicyResult::blocked_reject(
-                    "The `HEAD` tag must start with `ref: refs/heads/`",
+                    "Found more than one HEAD tag in the repository state announcement. Only a \
+                     single HEAD tag is allowed",
                 ));
             }
 
-            for (ref_name, commit) in git_utils::extract_refs(event) {
-                if !utils::is_valid_sha1(commit) {
+            // Make sure all refs have valid commit id. When it parse it means the commit is
+            // valid
+            for head_tag_ref in event
+                .tags
+                .iter()
+                .filter(|tag| tag.kind().starts_with("ref: refs/"))
+            {
+                if Nip34Tag::parse(head_tag_ref.as_slice()).is_err() {
                     return Some(WritePolicyResult::blocked_reject(format!(
-                        "`{ref_name}` has an invalid sha1 commit id"
+                        "The state event contains an invalid ref or commit: ref '{}'->'{}'",
+                        head_tag_ref.kind(),
+                        head_tag_ref.content().unwrap_or("N/A")
                     )));
                 }
             }
 
-            head = head.trim_start_matches("ref: ").trim();
-            if !git_utils::extract_refs(event).any(|(ref_name, _)| ref_name == head) {
+            let mut heads = event
+                .tags
+                .iter()
+                .filter_map(|tag| Nip34Tag::parse(tag.as_slice()).ok())
+                .filter_map(crate::smatch!(Nip34Tag::RefHead, branch, commit));
+
+            // Make sure the head branch have a ref that point to a commit id
+            if !heads.any(|(head, _)| head == head_branch) {
                 return Some(WritePolicyResult::blocked_reject(format!(
-                    "No ref for the head `{head}`"
+                    "The head branch '{head_branch}' has no corresponding ref tag pointing to a \
+                     commit ID"
                 )));
             }
 
@@ -360,7 +376,8 @@ impl RelayPlugin for RejectRepoState {
             if events.iter().any(|repo_announcement| {
                 repo_announcement.pubkey == event.pubkey
                     || utils::get_maintainers(repo_announcement)
-                        .any(|maintainer| maintainer == &event.pubkey)
+                        .into_iter()
+                        .any(|maintainer| maintainer == event.pubkey)
             }) {
                 Some(WritePolicyResult::Accept)
             } else {
@@ -374,18 +391,20 @@ impl RelayPlugin for RejectRepoState {
 
 /// Extracts up to 20 repository coordinates from an event's tags.
 /// Only includes coordinates marked as Git repository announcements.
-fn repos_coordinate(event: &Event) -> impl Iterator<Item = &Coordinate> {
+fn repos_coordinate(event: &Event) -> impl Iterator<Item = Coordinate> {
     event
         .tags
         .as_slice()
         .iter()
         .filter_map(|t| {
-            if let TagStandard::Coordinate { coordinate, .. } = t.as_standardized()?
-                && coordinate.kind == Kind::GitRepoAnnouncement
-            {
-                return Some(coordinate);
+            match Nip01Tag::parse(t.as_slice()).ok()? {
+                Nip01Tag::Coordinate { coordinate, .. }
+                    if coordinate.kind == Kind::GitRepoAnnouncement =>
+                {
+                    Some(coordinate)
+                }
+                _ => None,
             }
-            None
         })
         .take(20)
 }
@@ -396,11 +415,11 @@ fn tagged_events(event: &Event) -> impl Iterator<Item = EventId> {
         .tags
         .as_slice()
         .iter()
-        .filter_map(|t| {
-            if let TagStandard::Event { event_id, .. } = t.as_standardized()? {
-                return Some(*event_id);
+        .filter_map(|tag| {
+            match Nip01Tag::parse(tag.as_slice()).ok()? {
+                Nip01Tag::Event { id, .. } => Some(id),
+                _ => None,
             }
-            None
         })
         .take(20)
 }

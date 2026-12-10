@@ -17,13 +17,8 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use either::Either;
-use nostr::{event::Event, filter::Filter, message::MachineReadablePrefix, util::BoxedFuture};
-use nostr_relay_builder::builder::{
-    QueryPolicy,
-    QueryPolicyResult,
-    WritePolicy,
-    WritePolicyResult,
-};
+use nostr::{event::Event, filter::Filter, message::MachineReadablePrefix};
+use nostr_sdk::local_relay::{QueryPolicy, QueryPolicyResult, WritePolicy, WritePolicyResult};
 use tonic::transport::Channel;
 
 use self::plugins_api::{
@@ -36,7 +31,10 @@ use self::plugins_api::{
     plugin_response::PluginResponseBody,
     plugins_service_client::PluginsServiceClient,
 };
-use crate::{relay::plugins_manager::PluginsManagerTrait, relay_config::RelayConfig};
+use crate::{
+    relay::plugins_manager::{BoxedFuture, PluginsManagerTrait},
+    relay_config::RelayConfig,
+};
 
 mod plugins_api {
     tonic::include_proto!("plugins");
@@ -342,7 +340,7 @@ impl WritePolicy for GrpcPluginsManager {
 impl QueryPolicy for GrpcPluginsManager {
     fn admit_query<'a>(
         &'a self,
-        query: &'a Filter,
+        query: &'a mut Filter,
         _: &'a std::net::SocketAddr,
     ) -> BoxedFuture<'a, QueryPolicyResult> {
         Box::pin(async move {
@@ -367,7 +365,7 @@ fn write_plugin_request(plugin_name: &str, event: &Event) -> PluginRequest {
         .iter()
         .map(|tag| {
             plugins_api::Tag {
-                tag_kind: tag.kind().as_str().to_owned(),
+                tag_kind: tag.kind().to_owned(),
                 values:   tag.as_slice()[1..].to_vec(),
             }
         })

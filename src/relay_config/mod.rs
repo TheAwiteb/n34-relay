@@ -383,7 +383,7 @@ impl Drop for RelayConfig {
     }
 }
 
-impl From<RatelimitConfig> for nostr_relay_builder::builder::RateLimit {
+impl From<RatelimitConfig> for nostr_sdk::local_relay::RateLimit {
     fn from(value: RatelimitConfig) -> Self {
         Self {
             max_reqs:         value.max_queries,

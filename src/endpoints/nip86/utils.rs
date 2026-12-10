@@ -23,17 +23,15 @@ use base64::{
 };
 use hyper::{HeaderMap, Method};
 use nostr::{
-    event::{Event, Kind, Tag, TagKind},
-    filter::Alphabet,
+    event::{Event, Kind, Tag},
     key::PublicKey,
-    util::JsonUtil,
 };
 
 use crate::{
     endpoints::nip86::errors::{ApiError, ApiResult},
     ext_traits::RwlockVecExt,
     router_state::RouterState,
-    utils as crate_utils,
+    utils,
 };
 
 const NOSTR_SCHEME: &str = "Nostr ";
@@ -82,10 +80,6 @@ pub fn get_payload_hash(
         return Err(ApiError::NotAdmin);
     }
 
-    if !event.verify_id() {
-        return Err(ApiError::InvalidEventId);
-    }
-
     if event.kind != Kind::HttpAuth {
         return Err(ApiError::NotHttpAuthKind);
     }
@@ -94,26 +88,37 @@ pub fn get_payload_hash(
         return Err(ApiError::NonEmptyHttpAuthContent);
     }
 
+    if !event.verify_id() {
+        return Err(ApiError::InvalidEventId);
+    }
+
+    if !event.verify_signature() {
+        return Err(ApiError::InvalidSignature);
+    }
+
     if let Ok(current_time) = SystemTime::now().duration_since(UNIX_EPOCH)
         && (current_time.as_secs() - 100) > event.created_at.as_secs()
     {
         return Err(ApiError::OldAuthEvent);
     }
 
-    if crate_utils::remove_proto(
-        event
-            .tags
-            .find(TagKind::single_letter(Alphabet::U, false))
-            .and_then(Tag::content)
-            .ok_or(ApiError::MissingRlayUrl)?,
-    ) != state.config.relay.domain.as_str()
-    {
+    // TODO: Use Nip98Tag
+    let event_relay_url = event
+        .tags
+        .iter()
+        .find(|tag| tag.kind() == "u")
+        .and_then(Tag::content)
+        .ok_or(ApiError::MissingRlayUrl)?;
+
+    if utils::remove_proto(event_relay_url).trim_matches('/') != state.config.relay.domain {
         return Err(ApiError::IncorrectRelayUrl);
     }
 
+    // TODO: Use Nip98Tag
     if event
         .tags
-        .find(TagKind::Method)
+        .iter()
+        .find(|tag| tag.kind() == "method")
         .and_then(Tag::content)
         .ok_or(ApiError::MissingMethod)?
         != request_method.as_str()
@@ -121,15 +126,13 @@ pub fn get_payload_hash(
         return Err(ApiError::IncorrectRequestMethod);
     }
 
-    if !event.verify_signature() {
-        return Err(ApiError::InvalidSignature);
-    }
-
+    // TODO: Use Nip98Tag
     Ok((
         event.pubkey,
         event
             .tags
-            .find(TagKind::Payload)
+            .iter()
+            .find(|tag| tag.kind() == "payload")
             .and_then(Tag::content)
             .ok_or(ApiError::MissingPayloadHash)?
             .to_owned(),

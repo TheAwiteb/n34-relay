@@ -14,19 +14,17 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
-use std::{fmt, net::SocketAddr, sync::Arc};
+use std::{fmt, net::SocketAddr, pin::Pin, sync::Arc};
 
 use either::Either;
-use nostr::{event::Event, filter::Filter, util::BoxedFuture};
-use nostr_relay_builder::builder::{
-    QueryPolicy,
-    QueryPolicyResult,
-    WritePolicy,
-    WritePolicyResult,
-};
+use nostr::{event::Event, filter::Filter};
+use nostr_sdk::local_relay::{QueryPolicy, QueryPolicyResult, WritePolicy, WritePolicyResult};
 
 /// Middleware function type
 type MiddlewareFn<S> = for<'a> fn(Either<&'a Filter, &'a Event>, S) -> BoxedFuture<'a, ()>;
+
+/// The return type of a plugin or middleware, a pinned, boxed, sendable future.
+pub type BoxedFuture<'a, O> = Pin<Box<dyn Future<Output = O> + Send + 'a>>;
 
 /// Trait that plugins managers must implement, combining WritePolicy and
 /// QueryPolicy capabilities.
@@ -271,7 +269,7 @@ where
 {
     fn admit_query<'a>(
         &'a self,
-        query: &'a Filter,
+        query: &'a mut Filter,
         addr: &'a SocketAddr,
     ) -> BoxedFuture<'a, QueryPolicyResult> {
         Box::pin(async {

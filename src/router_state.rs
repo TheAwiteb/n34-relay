@@ -18,7 +18,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use nostr::{key::PublicKey, nips::nip19::ToBech32};
 use nostr_database::NostrDatabase;
-use nostr_relay_builder::LocalRelay;
+use nostr_sdk::local_relay::LocalRelay;
 
 use crate::relay_config::RelayConfig;
 

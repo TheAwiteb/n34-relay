@@ -17,11 +17,7 @@
 use std::sync::Arc;
 
 use nostr_database::NostrDatabase;
-use nostr_relay_builder::{
-    LocalRelay,
-
-    builder::{LocalRelayBuilderNip42, RateLimit},
-};
+use nostr_sdk::local_relay::{LocalRelay, LocalRelayBuilderNip42, RateLimit};
 
 pub use self::{grpc_manager::GrpcError, rhai_manager::RhaiPluginsError};
 use crate::relay_config::RelayConfig;

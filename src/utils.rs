@@ -17,14 +17,37 @@
 use std::fs;
 
 use nostr::{
-    event::{Event, TagKind, TagStandard},
+    event::{Event, TagCodec, Tags},
     key::PublicKey,
+    nips::nip34::Nip34Tag,
 };
 
 use crate::{
     errors::{RelayError, RelayResult},
     pathes,
 };
+
+/// Produce a closure that extracts the inner value from a specific enum
+/// variant, used with [`find_first_tag`].
+#[macro_export]
+macro_rules! smatch {
+    ($enum_variant:path) => {
+        |tag| {
+            match tag {
+                $enum_variant(_1) => Some(_1),
+                _ => None,
+            }
+        }
+    };
+    ($enum_variant:path, $($field:ident),+) => {
+        |tag| {
+            match tag {
+                $enum_variant{$($field),+} => Some(($($field),+)),
+                _ => None,
+            }
+        }
+    };
+}
 
 /// Opens the logs file for writing. If the file size exceeds 5MB, it is opened
 /// in write mode, otherwise in append mode.
@@ -107,22 +130,23 @@ pub fn remove_proto(str_url: &str) -> &str {
 /// Fetches the maintainers associated with the event. Returns an empty iterator
 /// if no maintainers are found.
 #[inline]
-pub fn get_maintainers(event: &Event) -> impl Iterator<Item = &PublicKey> {
-    event
-        .tags
-        .find_standardized(TagKind::Maintainers)
-        .map(|tag| {
-            if let TagStandard::GitMaintainers(pubkeys) = tag {
-                return pubkeys.as_slice();
-            }
-            unreachable!("TagKind::Maintainers")
-        })
-        .unwrap_or(&[])
-        .iter()
+pub fn get_maintainers(event: &Event) -> Vec<PublicKey> {
+    find_first_tag(&event.tags, crate::smatch!(Nip34Tag::Maintainers)).unwrap_or_default()
 }
 
 /// Validates that a string is a valid 40-character hex SHA-1 OID.
 #[inline]
 pub fn is_valid_sha1(s: &str) -> bool {
     s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// Finds the first tag successfully parsed to `T` and matched by `f`.
+#[inline]
+pub fn find_first_tag<T, R>(tags: &Tags, f: impl FnMut(T) -> Option<R>) -> Option<R>
+where
+    T: TagCodec,
+{
+    tags.iter()
+        .filter_map(|tag| T::parse(tag.as_slice()).ok())
+        .find_map(f)
 }

@@ -15,16 +15,11 @@
 // along with this program. If not, see <https://gnu.org/licenses/agpl-3.0>.
 
 use either::Either;
-use nostr::{event::Event, filter::Filter, message::MachineReadablePrefix, util::BoxedFuture};
-use nostr_relay_builder::builder::{
-    QueryPolicy,
-    QueryPolicyResult,
-    WritePolicy,
-    WritePolicyResult,
-};
+use nostr::{event::Event, filter::Filter, message::MachineReadablePrefix};
+use nostr_sdk::local_relay::{QueryPolicy, QueryPolicyResult, WritePolicy, WritePolicyResult};
 use tokio::sync::oneshot;
 
-use crate::relay::plugins_manager::PluginsManagerTrait;
+use crate::relay::plugins_manager::{BoxedFuture, PluginsManagerTrait};
 
 /// Represents an event or a filter address. The worker checks and executes
 /// either `write` or `query` plugins based on this.
@@ -102,7 +97,7 @@ impl WritePolicy for PluginCaller {
 impl QueryPolicy for PluginCaller {
     fn admit_query<'a>(
         &'a self,
-        query: &'a Filter,
+        query: &'a mut Filter,
         _: &'a std::net::SocketAddr,
     ) -> BoxedFuture<'a, QueryPolicyResult> {
         Box::pin(async move {

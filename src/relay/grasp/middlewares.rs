@@ -18,22 +18,25 @@ use std::sync::Arc;
 
 use either::Either;
 use nostr::{
-    event::{Event, Kind, TagKind},
+    event::{Event, Kind, Tag},
     filter::Filter,
     nips::nip19::ToBech32,
-    util::BoxedFuture,
 };
 
-use crate::relay::{MiddlewareState, grasp::git_command::GraspGitCommand};
+use crate::relay::{
+    MiddlewareState,
+    grasp::git_command::GraspGitCommand,
+    plugins_manager::BoxedFuture,
+};
 
 /// Creates a repo if received a repository announcements contains the relay
 /// domain in `clone` tag and `relay` tag
 pub fn repo_creator<'a>(
-    repo_or_query: Either<&'a Filter, &'a Event>,
+    query_or_repo: Either<&'a Filter, &'a Event>,
     state: Arc<MiddlewareState>,
 ) -> BoxedFuture<'a, ()> {
     Box::pin(async move {
-        let Either::Right(event) = repo_or_query else {
+        let Either::Right(event) = query_or_repo else {
             return;
         };
 
@@ -47,17 +50,19 @@ pub fn repo_creator<'a>(
 
         let repo_description = event
             .tags
-            .find(TagKind::Description)
-            .and_then(|t| t.content())
+            .iter()
+            .find(|tag| tag.kind() == "description")
+            .and_then(Tag::content)
             .unwrap_or("N/A");
 
+        let Ok(pubkey) = event.pubkey.to_bech32();
         if let Err(err) = GraspGitCommand::new(
             &state.config.grasp.git_path,
             &state
                 .config
                 .grasp
                 .repos_path
-                .join(event.pubkey.to_bech32().expect("Infallible"))
+                .join(pubkey)
                 .join(repo_name)
                 .with_extension("git"),
         )
