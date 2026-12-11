@@ -95,7 +95,7 @@ impl RhaiPluginsRunner {
         }
 
         // Pass if there is no any-plugins
-        if self.plugins.any_write.is_empty() {
+        if any_something.is_empty() {
             return Ok(());
         }
 
